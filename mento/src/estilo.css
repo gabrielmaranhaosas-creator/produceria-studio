@@ -522,3 +522,16 @@ button.br:hover .br-t i{background:#3ee07c}
 @media (prefers-reduced-motion:reduce){.rv-area>.dossie{transition:none}}
 @media (min-width:901px){.rv-area:has(.dossie.aberto) .av-vp{scroll-padding-right:390px}}
 .nav a{white-space:nowrap}
+/* ══ multiverso: foco na seleção, vizinhos, arcos do anel sem ponte ══ */
+#svg .no,#svg .fio,#svg .rot{transition:opacity .2s}
+#svg.foco .no:not(.on):not(.sel):not(.viz):not(.t-zero){opacity:.22}
+#svg.foco .fio:not(.on){opacity:.18}
+#svg.foco .rot:not(.on):not(.viz){opacity:.25}
+#svg.foco .no.viz .disc{stroke:#fff;stroke-width:1.5;vector-effect:non-scaling-stroke}
+.rot.viz{fill:#fff}
+.arco{fill:none;stroke-width:3;stroke-linecap:round;vector-effect:non-scaling-stroke;opacity:.85}
+.arco.t-anunciante{stroke:var(--acc)}.arco.t-agencia{stroke:#fff}.arco.t-veiculo{stroke:#9cc2ff}.arco.t-decide{stroke:#ffd84d}.arco.t-pessoa{stroke:#8a8a8a}.arco.t-empresa{stroke:#6a6a6a}
+.arco-t{font:500 11px var(--ft);font-size:calc(12px * var(--k,1));letter-spacing:.08em;text-transform:uppercase;paint-order:stroke;stroke:var(--bg);stroke-width:calc(4px * var(--k,1));fill:var(--mut)}
+.arco-t.t-anunciante{fill:var(--acc)}.arco-t.t-decide{fill:#ffd84d}.arco-t.t-veiculo{fill:#9cc2ff}.arco-t.t-agencia{fill:#fff}
+.anel-t{fill:#9a9a9a}
+@media (prefers-reduced-motion:reduce){#svg .no,#svg .fio,#svg .rot{transition:none}}

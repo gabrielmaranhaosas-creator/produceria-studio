@@ -138,15 +138,19 @@ function resultado() {
   $('#comum').innerHTML = !comum.length && !empC.length ? `<p class="vazio-c">Nada em comum ainda: isso aparece quando o LinkedIn de duas pessoas da equipe estiver carregado. <a href="#equipe">Carregar na Equipe →</a></p>` : `<div class="dois"><div><h3 class="st">Pessoas <span class="n">${fmt(comum.length)}</span></h3>${lista(comum.slice(0, 12))}</div><div><h3 class="st">Empresas <span class="n">${fmt(empC.length)}</span></h3>${lista(empC.slice(0, 12))}</div></div>`;
   desenharMv(); dossie(); desenharRadar(); trocarModo(modo);
 }
+const listaOu = (vazio: string, L: No[]) => (L.length ? lista(L) : `<p class="nota">${esc(vazio)}</p>`);
 const lista = (L: No[]) => L.length ? `<ul class="li">${L.map((n) => `<li><button type="button" data-ir="${esc(n.id)}"><b>${esc(n.nome)}</b><span>${esc(curto(n.tipo === 'contato' ? [n.sub, n.empresa].filter(Boolean).join(' · ') : n.fatos[0] || '', 70))}</span></button><em>${n.nota}</em></li>`).join('')}</ul>` : '<p class="nota">Nada em comum ainda.</p>';
 
 /* ── 05 · multiverso radial ── */
 /** Raio de cada volta: equipe perto do centro, as voltas seguintes para fora, e o anel "sem ponte ainda" por último. */
 const raioDe = (g: number) => [0, 120, 300, 450, 580, 690, 790][g] ?? 790 + (g - 6) * 90;
 const pos = new Map<string, { x: number; y: number; r: number; a: number }>();
+let ARCOS: { t: Tipo; a0: number; a1: number; n: number }[] = [];
 let RAIOS: number[] = [], RFORA = 0, VB0 = 560, mostrarFora = false, kDesenho = 1;
 /** Unidades do desenho por pixel da tela: com ela, pontos e nomes guardam um tamanho mínimo legível em qualquer zoom. */
 const escalaK = () => { const w = svg().getBoundingClientRect().width; return w > 0 ? vb.w / w : 1; };
+/** Altura do palco sobre a largura: a câmera tem o formato do palco (nada de quadrado espremido num palco largo). */
+const aspecto = () => { const B = svg().getBoundingClientRect(); return B.width > 0 && B.height > 0 ? B.height / B.width : 1; };
 function layout() {
   pos.clear(); const m = M!, r = R!;
   pos.set(ZERO, { x: 0, y: 0, r: 22, a: 0 });
@@ -171,20 +175,34 @@ function layout() {
     }
   }
   // sem ponte ainda: um anel próprio, por fora, agrupado por ligação entre si (anunciante perto da agência)
+  ARCOS = [];
   const F = mostrarFora ? m.fora : []; RFORA = F.length ? raioDe(m.voltas.length) + 40 : 0;
   if (F.length) {
-    const fset = new Set(F), ordem: string[] = [], feito = new Set<string>();
-    for (const id of F) { if (feito.has(id)) continue; const fila = [id]; feito.add(id); while (fila.length) { const x = fila.shift()!; ordem.push(x); for (const a of r.adj.get(x) || []) if (fset.has(a.b) && !feito.has(a.b)) { feito.add(a.b); fila.push(a.b); } } }
-    const esc2 = Math.min(1, Math.sqrt(400 / F.length));
-    ordem.forEach((x, k) => { const a = -Math.PI / 2 + (k + 0.5) / ordem.length * Math.PI * 2, rr = RFORA + ((k % 3) - 1) * 16; pos.set(x, { x: Math.cos(a) * rr, y: Math.sin(a) * rr, r: tam(r.nos.get(x)!, esc2), a }); });
+    // agrupado por tipo (anunciantes juntos, agências juntas...) e, dentro do grupo, quem se liga fica lado a lado
+    const fset = new Set(F), grupos = new Map<Tipo, string[]>(), feito = new Set<string>();
+    for (const id of F) { if (feito.has(id)) continue; const fila = [id]; feito.add(id); while (fila.length) { const x = fila.shift()!; const t = tipoDe(r.nos.get(x)!); if (!grupos.has(t)) grupos.set(t, []); grupos.get(t)!.push(x); for (const a of r.adj.get(x) || []) if (fset.has(a.b) && !feito.has(a.b)) { feito.add(a.b); fila.push(a.b); } } }
+    const ord = LEGENDA.map(([t]) => t).filter((t) => grupos.get(t)?.length), GAP = 0.06, livre = Math.PI * 2 - GAP * ord.length;
+    const esc2 = Math.min(1, Math.sqrt(400 / F.length)); let a0 = -Math.PI / 2 + GAP / 2; ARCOS = [];
+    for (const t of ord) {
+      const L = grupos.get(t)!, da = livre * (L.length / F.length);
+      L.forEach((x, k) => { const a = a0 + (k + 0.5) / L.length * da, rr = RFORA + (L.length > 40 ? ((k % 3) - 1) * 16 : 0); pos.set(x, { x: Math.cos(a) * rr, y: Math.sin(a) * rr, r: tam(r.nos.get(x)!, esc2), a }); });
+      ARCOS.push({ t, a0, a1: a0 + da, n: L.length }); a0 += da + GAP;
+    }
   }
-  VB0 = Math.max(560, (RFORA || RAIOS[RAIOS.length - 1] || 450) + 140);
+  VB0 = Math.max(480, (RFORA ? RFORA + 60 : RAIOS[RAIOS.length - 1] || 450) + 110);
 }
 let vb = { x: -560, y: -560, w: 1120 };
-const vbInicial = () => ({ x: -VB0, y: -VB0, w: VB0 * 2 });
+/** Enquadra a rede inteira com margem medida em pixels da tela (para os nomes caberem), em qualquer formato de palco. */
+const vbInicial = () => {
+  const B = svg().getBoundingClientRect(), a = aspecto(), Rc = VB0 - 90;
+  if (!B.width || !B.height) return { x: -VB0, y: -VB0, w: VB0 * 2 };
+  const mx = Math.min(120, B.width * 0.25), my = 28, wx = Rc / (0.5 - mx / B.width), wy = Rc / (0.5 - my / B.height) / a, w = Math.max(wx, wy);
+  return { x: -w / 2, y: -(w * a) / 2, w };
+};
 const svg = () => $<SVGSVGElement>('#svg');
 let tZoom = 0;
-const aplicarVb = () => { svg().setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.w}`); svg().style.setProperty('--k', escalaK().toFixed(3)); clearTimeout(tZoom); tZoom = window.setTimeout(() => { const k = escalaK(); if (R && Math.abs(k / kDesenho - 1) > 0.12) desenharMv(); }, 140); };
+new ResizeObserver(() => { if (R && modo === 'mapa' && svg().getBoundingClientRect().width) { const a = aspecto(); vb = sel ? vb : vbInicial(); svg().setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.w * a}`); } }).observe(document.getElementById('svg')!);
+const aplicarVb = () => { svg().setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.w * aspecto()}`); svg().style.setProperty('--k', escalaK().toFixed(3)); clearTimeout(tZoom); tZoom = window.setTimeout(() => { const k = escalaK(); if (R && Math.abs(k / kDesenho - 1) > 0.12) desenharMv(); }, 140); };
 function visivel(n: No) { return filtro === 'tudo' || n.tipo === 'zero' || n.tipo === 'equipe' || (filtro === 'decide' ? (n.tipo === 'contato' ? n.nivel === 'decide' : n.fatos.some((f) => /decide/.test(f))) : n.quem.length > 1); }
 /** O tipo visual de cada ponto (ícone + cor): quem é, sem depender só da cor. */
 type Tipo = 'zero' | 'equipe' | 'anunciante' | 'agencia' | 'veiculo' | 'decide' | 'pessoa' | 'empresa';
@@ -211,7 +229,10 @@ function desenharMv() {
   if (antes !== VB0 && !sel) { vb = vbInicial(); aplicarVb(); }
   const foraSet = new Set(m.fora), mostra = (n: No) => visivel(n) && !ocultos.has(tipoDe(n));
   const top = new Set([...r.nos.values()].filter((n) => n.tipo !== 'zero' && n.tipo !== 'equipe' && mostra(n)).sort((a, b) => b.nota - a.nota).slice(0, 28).map((n) => n.id));
+  const viz = new Set(sel ? (r.adj.get(sel) || []).map((a) => a.b) : []);
   let fios = '', acesos = '', pts = '', rots = '';
+  const estreito = svg().getBoundingClientRect().width < 520;
+  const cand: { x: number; y: number; ali: string; txt: string; cls: string; pr: number; fs: number }[] = [];
   for (const [id, p] of m.pai) {
     const a = pos.get(id), b = pos.get(p.id); if (!a || !b || !mostra(r.nos.get(id)!)) continue;
     if (aceso.has(id) && aceso.has(p.id)) acesos += `<path d="${curva(b, a)}" class="fio on"/>`; else fios += `<path d="${curva(b, a)}" class="fio"/>`;
@@ -226,10 +247,10 @@ function desenharMv() {
   for (const [id, p] of pos) {
     const n = r.nos.get(id)!; if (!mostra(n)) continue;
     const t = tipoDe(n), on = aceso.has(id), miudo = t === 'pessoa' && !top.has(id) && !on, R0 = n.tipo === 'zero' ? Math.max(34, 22 * K) : n.tipo === 'equipe' ? Math.max(15, 11 * K) : miudo ? Math.max(p.r, 2.5 * K) : Math.max(p.r * 1.35, 6, 7 * K);
-    const cls = `no t-${t}${foraSet.has(id) ? ' longe' : ''}${n.quem.length > 1 ? ' com' : ''}${on ? ' on' : ''}${id === sel ? ' sel' : ''}`;
+    const cls = `no t-${t}${viz.has(id) ? ' viz' : ''}${foraSet.has(id) ? ' longe' : ''}${n.quem.length > 1 ? ' com' : ''}${on ? ' on' : ''}${id === sel ? ' sel' : ''}`;
     const rot = `${esc(n.nome)}${n.tipo === 'zero' ? '' : ', ' + (LEGENDA.find(([k]) => k === t)?.[1].replace(/s$/, '') || 'Equipe')}${n.sub && n.tipo !== 'zero' && n.tipo !== 'empresa' ? ', ' + esc(n.sub) : ''}`;
     let g = `<g class="${cls}" transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})" data-ir="${esc(id)}" role="button" aria-label="${rot}" tabindex="${n.tipo === 'zero' || n.tipo === 'equipe' || top.has(id) ? 0 : -1}"><title>${rot}</title>`;
-    if (n.tipo === 'zero') g += `<circle r="90" fill="url(#halo)" class="halo"/><circle r="${R0}" class="disc"/><g class="lz" transform="translate(-26 -9) scale(0.076)">${LOGO_MAPA}</g>`;
+    if (n.tipo === 'zero') { const z = R0 / 34; g += `<circle r="${(90 * z).toFixed(1)}" fill="url(#halo)" class="halo"/><circle r="${R0.toFixed(1)}" class="disc"/><g class="lz" transform="scale(${z.toFixed(3)}) translate(-26 -9) scale(0.076)">${LOGO_MAPA}</g>`; }
     else {
       if (on || id === sel) g += `<circle r="${(R0 * 2.2).toFixed(1)}" fill="url(#halo)"/>`;
       g += `<circle r="${R0.toFixed(1)}" class="disc"/>`;
@@ -237,15 +258,40 @@ function desenharMv() {
       if (t === 'decide' && R0 >= 4.5) { const bR = Math.max(3, R0 * 0.42); g += `<g transform="translate(${(R0 * 0.78).toFixed(1)} ${(-R0 * 0.78).toFixed(1)})"><circle r="${bR.toFixed(1)}" class="selo"/><use href="#i-estrela" x="${(-bR * 0.75).toFixed(1)}" y="${(-bR * 0.75).toFixed(1)}" width="${(bR * 1.5).toFixed(1)}" height="${(bR * 1.5).toFixed(1)}" class="ic-selo"/></g>`; }
     }
     pts += g + '</g>';
-    if (n.tipo !== 'zero' && (n.tipo === 'equipe' || top.has(id) || on)) {
-      const dist = R0 + 7 * K, dx = Math.cos(p.a) * dist, dy = Math.sin(p.a) * dist + 4, ali = Math.abs(Math.cos(p.a)) < 0.3 ? 'middle' : Math.cos(p.a) > 0 ? 'start' : 'end';
-      rots += `<text x="${(p.x + dx).toFixed(1)}" y="${(p.y + dy).toFixed(1)}" text-anchor="${ali}" class="rot t-${t}${on ? ' on' : ''}">${esc(curto(n.tipo === 'equipe' ? n.nome.split(' ')[0] : n.nome, 26))}</text>`;
+    if (n.tipo !== 'zero' && (!miudo || viz.has(id) || id === sel)) {
+      const dist = R0 + 6 * K, dx = Math.cos(p.a) * dist, dy = Math.sin(p.a) * dist, ali = Math.abs(Math.cos(p.a)) < 0.3 ? 'middle' : Math.cos(p.a) > 0 ? 'start' : 'end';
+      const fs = (n.tipo === 'equipe' ? 14 : 12) * K, pr = id === sel ? 1e4 : on ? 5e3 : n.tipo === 'equipe' ? 4e3 : viz.has(id) ? 3e3 : (top.has(id) ? 1e3 : 0) + n.nota + (t === 'decide' ? 30 : 0);
+      cand.push({ x: p.x + dx, y: p.y + dy + (Math.abs(Math.cos(p.a)) < 0.3 ? (Math.sin(p.a) > 0 ? fs * 0.8 : 0) : fs * 0.35), ali, txt: curto(n.tipo === 'equipe' ? n.nome.split(' ')[0] : n.nome, estreito ? 15 : 26), cls: `rot t-${t}${on || id === sel ? ' on' : ''}${viz.has(id) ? ' viz' : ''}`, pr, fs });
     }
   }
+  // nomes sem sobreposição: os mais importantes primeiro; quem não cabe espera o zoom (aparece ao aproximar)
+  const caixas: [number, number, number, number][] = [], bate = (c: [number, number, number, number]) => caixas.some((o) => c[0] < o[2] && c[2] > o[0] && c[1] < o[3] && c[3] > o[1]);
   const NOMEV = ['', 'equipe', 'conhecidos e trajetória', 'onde estão hoje'];
-  const aneis = RAIOS.map((rr, g) => (g && rr ? `<circle r="${rr}" class="anel"/><text y="${-rr - 8 * K}" class="anel-t">${NOMEV[g] || g + 'ª volta'} · ${fmt((m.voltas[g] || []).length)}</text>` : '')).join('')
-    + (RFORA ? `<circle r="${RFORA}" class="anel fora"/><text y="${-RFORA - 26 * K}" class="anel-t">sem ponte ainda · ${fmt(m.fora.length)}</text>` : '');
-  svg().innerHTML = `${ICONES}<g>${aneis}</g><g>${fios}</g><g filter="url(#brilho)">${acesos}</g><g>${pts}</g><g>${rots}</g>`;
+  const anelRot: string[] = [];
+  const pontos = [...pos].filter(([id]) => mostra(r.nos.get(id)!)).map(([, p]) => p);
+  const NOMEA: Partial<Record<Tipo, string>> = Object.fromEntries(LEGENDA);
+  const arcos = ARCOS.map(({ t, a0, a1, n }) => { const R1 = RFORA + 34 * Math.max(1, K * 0.8), am = (a0 + a1) / 2, x0 = Math.cos(a0) * R1, y0 = Math.sin(a0) * R1, x1 = Math.cos(a1) * R1, y1 = Math.sin(a1) * R1, xr = Math.cos(am) * (R1 + 16 * K), yr = Math.sin(am) * (R1 + 16 * K) + 4 * K, ali = Math.abs(Math.cos(am)) < 0.3 ? 'middle' : Math.cos(am) > 0 ? 'start' : 'end';
+    const txt = `${NOMEA[t] || t} · ${fmt(n)}`, fs = 12 * K, w = txt.length * fs * 0.7, x0b = ali === 'start' ? xr : ali === 'end' ? xr - w : xr - w / 2; caixas.push([x0b - 4 * K, yr - fs, x0b + w + 4 * K, yr + 4 * K]);
+    return `<path d="M${x0.toFixed(1)} ${y0.toFixed(1)}A${R1} ${R1} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${x1.toFixed(1)} ${y1.toFixed(1)}" class="arco t-${t}"/><text x="${xr.toFixed(1)}" y="${yr.toFixed(1)}" text-anchor="${ali}" class="arco-t t-${t}">${esc(txt)}</text>`; }).join('');
+  for (const c of cand.sort((a, b) => b.pr - a.pr)) {
+    const w = c.txt.length * c.fs * 0.56, x0 = c.ali === 'start' ? c.x : c.ali === 'end' ? c.x - w : c.x - w / 2, bx: [number, number, number, number] = [x0 - 2 * K, c.y - c.fs, x0 + w + 2 * K, c.y + c.fs * 0.3];
+    if (c.pr < 3e3 && bate(bx)) continue; caixas.push(bx);
+    rots += `<text x="${c.x.toFixed(1)}" y="${c.y.toFixed(1)}" text-anchor="${c.ali}" class="${c.cls}">${esc(c.txt)}</text>`;
+  }
+  RAIOS.forEach((rr, g) => {
+    if (!g || g === 1 || !rr) return; const txt = `${NOMEV[g] || g + 'ª volta'} · ${fmt((m.voltas[g] || []).length)}`.toUpperCase(), fs = 11 * K, w = txt.length * fs * 0.72;
+    // o nome do anel vai para o trecho do anel onde não há ponto nem nome
+    let melhor: [number, number, [number, number, number, number]] | null = null;
+    for (const gr of [-90, -62, -118, -38, -142, 90, 62, 118, 180, 0]) {
+      const a = (gr * Math.PI) / 180, cx = Math.cos(a) * rr, cy = Math.sin(a) * rr - 6 * K, bx: [number, number, number, number] = [cx - w / 2, cy - fs, cx + w / 2, cy + 3 * K];
+      const livre = !bate(bx) && !pontos.some((p) => p.x + 10 * K > bx[0] && p.x - 10 * K < bx[2] && p.y + 10 * K > bx[1] && p.y - 10 * K < bx[3]);
+      if (livre) { melhor = [cx, cy, bx]; break; }
+    }
+    if (!melhor) return; caixas.push(melhor[2]); anelRot.push(`<text x="${melhor![0].toFixed(1)}" y="${melhor![1].toFixed(1)}" class="anel-t">${esc(txt)}</text>`);
+  });
+  const aneis = RAIOS.map((rr, g) => (g && rr ? `<circle r="${rr}" class="anel"/>` : '')).join('') + anelRot.join('') + arcos
+    + (RFORA ? `<circle r="${RFORA}" class="anel fora"/>` : '');
+  svg().classList.toggle('foco', !!sel); svg().innerHTML = `${ICONES}<g>${aneis}</g><g>${fios}</g><g filter="url(#brilho)">${acesos}</g><g>${pts}</g><g>${rots}</g>`;
   legenda();
   const bf = document.getElementById('btFora'); if (bf) { bf.hidden = !m.fora.length; bf.setAttribute('aria-pressed', String(mostrarFora)); bf.textContent = `${mostrarFora ? 'Esconder' : 'Mostrar'} sem ponte (${fmt(m.fora.length)})`; }
 }
@@ -264,7 +310,7 @@ function dossie() {
   ${n.fatos.length ? `<ul class="fatos">${n.fatos.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}
   ${n.quem.length && n.tipo !== 'equipe' ? `<p class="sub">Quem conhece: <b>${esc(quemDe(n))}</b></p>` : ''}
   ${c.length > 1 ? `<span class="lab">Caminho</span><p class="cam">${c.map(chip).join('<em>→</em>')}</p>` : n.tipo !== 'zero' && n.tipo !== 'equipe' ? `<p class="aviso">Sem ponte com a MENTO ainda. Pergunte à equipe quem conhece alguém aqui, ou suba o LinkedIn de quem conhece: a ligação aparece sozinha.</p>` : ''}
-  ${n.tipo === 'empresa' ? `<span class="lab">Quem está lá</span>${lista((R!.adj.get(n.id) || []).map((a) => no(a.b)).filter((x) => x.tipo === 'contato').sort((a, b) => b.nota - a.nota).slice(0, 8))}` : ''}
+  ${n.tipo === 'empresa' ? `<span class="lab">Quem está lá</span>${listaOu('Ninguém mapeado lá ainda. A varredura e o LinkedIn da equipe trazem os nomes.', (R!.adj.get(n.id) || []).map((a) => no(a.b)).filter((x) => x.tipo === 'contato').sort((a, b) => b.nota - a.nota).slice(0, 8))}` : ''}
   ${n.url && /^https:/.test(n.url) ? `<p><a href="${esc(n.url)}" target="_blank" rel="noopener">Perfil no LinkedIn ↗</a></p>` : ''}${n.fonte && /^https:/.test(n.fonte) && n.fonte !== n.url ? `<p class="sub">Fonte: <a href="${esc(n.fonte)}" target="_blank" rel="noopener">${esc(n.fonte.replace(/^https:\/\/(www\.)?/, '').split('/')[0])} ↗</a></p>` : ''}${n.email ? `<p class="sub">${esc(n.email)}</p>` : ''}${n.tipo === 'contato' || n.tipo === 'empresa' ? `<div class="acoes"><button type="button" class="btn sec" data-funil-rede="${esc(n.id)}">Levar ao funil</button></div>` : ''}`;
 }
 function escolher(id: string, daArvore = false) { sel = daArvore ? id : sel === id ? '' : id; desenharMv(); dossie(); arv.desenhar(); if (daArvore) arvFoco(id); }
@@ -283,7 +329,7 @@ function trocarModo(m: Modo) {
 }
 function fecharDossie() { const id = sel; sel = ''; desenharMv(); dossie(); arv.desenhar(); if (id && modo === 'arvore') arvFoco(id); }
 document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && sel && (ev.target as Element).closest?.('.rv-area')) { ev.preventDefault(); fecharDossie(); } });
-function centrar(id: string) { const p = pos.get(id); if (p) { vb = { x: p.x - 260, y: p.y - 260, w: 520 }; aplicarVb(); } }
+function centrar(id: string) { const p = pos.get(id); if (p) { const w = Math.max(560, 560 / aspecto()); vb = { x: p.x - w / 2, y: p.y - (w * aspecto()) / 2, w }; aplicarVb(); } }
 /** Leva um ponto (do radar, do Big Data, da busca) para o palco, no modo em uso. */
 function verNaArea(id: string) {
   sel = id; desenharMv(); dossie();
@@ -359,7 +405,7 @@ raiz.addEventListener('click', (ev) => {
   if (b.dataset.f) { filtro = b.dataset.f; b.parentElement!.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); desenharMv(); arv.desenhar(); contarAv(); return; }
   if (b.dataset.r) { rf = b.dataset.r; lim = 20; b.parentElement!.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); desenharRadar(); return; }
   if (b.id === 'mais') { lim += 20; desenharRadar(); return; }
-  if (b.dataset.z) { const k = Number(b.dataset.z); if (!k) vb = vbInicial(); else { const cx = vb.x + vb.w / 2, cy = vb.y + vb.w / 2; vb.w = Math.min(2400, Math.max(80, vb.w / k)); vb.x = cx - vb.w / 2; vb.y = cy - vb.w / 2; } aplicarVb(); return; }
+  if (b.dataset.z) { const k = Number(b.dataset.z); if (!k) vb = vbInicial(); else { const a = aspecto(), cx = vb.x + vb.w / 2, cy = vb.y + (vb.w * a) / 2; vb.w = Math.min(3200, Math.max(80, vb.w / k)); vb.x = cx - vb.w / 2; vb.y = cy - (vb.w * a) / 2; } aplicarVb(); return; }
   if (b.hasAttribute('data-csv') && R) { void baixar(`mento-radar-${dia()}.csv`, csvRadar(R, M!, listaRadar()), 'text/csv;charset=utf-8'); return; }
   if (b.hasAttribute('data-svg') && R) { const s = svg().cloneNode(true) as SVGSVGElement; s.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); s.setAttribute('viewBox', `${-VB0} ${-VB0} ${VB0 * 2} ${VB0 * 2}`); s.insertAdjacentHTML('afterbegin', `<style>${SVG_CSS}</style><rect x="${-VB0}" y="${-VB0}" width="${VB0 * 2}" height="${VB0 * 2}" fill="#000"/>`); void baixar(`mento-multiverso-${dia()}.svg`, s.outerHTML, 'image/svg+xml'); }
 });
@@ -372,7 +418,7 @@ function buscar(q: string) {
 // zoom no cursor e arraste
 svg().addEventListener('wheel', (ev) => {
   ev.preventDefault(); const B = svg().getBoundingClientRect(), k = Math.exp(ev.deltaY * 0.0015);
-  const px = vb.x + ((ev.clientX - B.left) / B.width) * vb.w, py = vb.y + ((ev.clientY - B.top) / B.height) * vb.w, w = Math.min(2400, Math.max(80, vb.w * k));
+  const px = vb.x + ((ev.clientX - B.left) / B.width) * vb.w, py = vb.y + ((ev.clientY - B.top) / B.height) * vb.w * aspecto(), w = Math.min(3200, Math.max(80, vb.w * k));
   vb = { x: px - (px - vb.x) * (w / vb.w), y: py - (py - vb.y) * (w / vb.w), w }; aplicarVb();
 }, { passive: false });
 let arr: { x: number; y: number; vx: number; vy: number } | null = null;
