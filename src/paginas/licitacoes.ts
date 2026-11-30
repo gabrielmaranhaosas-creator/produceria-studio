@@ -78,6 +78,9 @@ const frenteDe = (o: Oportunidade) => { const f = o.frenteCerebro || o.frente ||
 const aberta = (o: Oportunidade) => !o.prazo || o.prazo.slice(0, 10) >= hoje();
 const vencida = (o: Oportunidade) => !!o.prazo && o.prazo.slice(0, 10) < hoje();
 const valorTxt = (v?: number | null) => (v ? brl(v) : 'Sem valor');
+/** Vencidas que saem sozinhas do radar: prazo passado, ainda não descartadas e fora da carteira (a carteira é decisão da equipe). */
+export const vencidasParaDescartar = (L: Oportunidade[], h = hoje()) =>
+  L.filter((o) => !!o.prazo && o.prazo.slice(0, 10) < h && o.triagem !== 'Descartar' && !o.carteira && !o.mantida).map((o) => o.id);
 
 /** Filtro do radar, exportado para teste. */
 export interface FiltroRadar { frente: string; aderencia: '' | 'direta' | 'condicionada'; nota60: boolean; abertas: boolean; estudio: boolean; descartadas: boolean; q: string; ordem: 'nota' | 'prazo' | 'recentes'; foraEscopo?: boolean; direta?: boolean }
@@ -438,7 +441,7 @@ ${txt.slice(0, 30000)}`, { json: true })) as Record<string, unknown> | null;
     if (b.id === 'lcEd' || b.id === 'lcEd2') { lerEdital(b); return; }
     if (d.disp) { gravar(d.disp, { carteira: true, etapa: 'Triagem', decisao: '', triagem: 'Disputar', triadoEm: new Date().toISOString() }, 'Disputar: na carteira, etapa Triagem.'); return; }
     if (d.mon) { gravar(d.mon, { triagem: 'Monitorar', triadoEm: new Date().toISOString() }, 'Monitorando esta oportunidade.'); return; }
-    if (d.desf) { gravar(d.desf, { triagem: '', motivoDescarte: '', triadoEm: new Date().toISOString() }, 'Descarte desfeito.'); return; }
+    if (d.desf) { gravar(d.desf, { triagem: '', motivoDescarte: '', mantida: true, triadoEm: new Date().toISOString() }, 'Descarte desfeito.'); return; }
     if (d.abre) { ultimoAberto = d.abre; detalhe(d.abre, b); return; }
     if (d.et) {
       const o = O.find((x) => x.id === d.et);
@@ -487,7 +490,12 @@ ${txt.slice(0, 30000)}`, { json: true })) as Record<string, unknown> | null;
     if (!db) { carregando = false; render(); return; }
     col = db.collection<Oportunidade>('b2g');
     colH = db.collection<Habilitacao>('habilitacao');
-    offs.push(col.onSnapshot((s) => { O = s.docs.map(comId); carregando = false; if (!D.open) render(); }, () => { carregando = false; render(); }));
+    const jaTentou = new Set<string>(); // cada vencida é tentada uma vez por sessão; a que a equipe desfez fica marcada como mantida
+    const descartarVencidas = () => {
+      const ids = vencidasParaDescartar(O).filter((id) => !jaTentou.has(id));
+      ids.forEach((id) => { jaTentou.add(id); col?.doc(id).update({ triagem: 'Descartar', motivoDescarte: 'Prazo vencido', triadoEm: new Date().toISOString() }).catch(() => {}); });
+    };
+    offs.push(col.onSnapshot((s) => { O = s.docs.map(comId); carregando = false; descartarVencidas(); if (!D.open) render(); }, () => { carregando = false; render(); }));
     offs.push(colH.onSnapshot((s) => { H = s.docs.map(comId); if (aba === 'habilitacao') render(); }, () => {}));
     offs.push(db.collection<Status & { id: string }>('cerebro').onSnapshot((s) => {
       const d = s.docs.find((x) => x.id === 'status');

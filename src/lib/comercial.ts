@@ -2,6 +2,7 @@
  * Mesa comercial: a persona de business da PRODUCERIA, a lista de destinatários do multiverso com os contatos
  * publicados (e-mail com fonte, LinkedIn) e as regras de disparo. Sem DOM: a página e os testes usam daqui.
  */
+import { linhaCaso, ordenarCasos, REGRA_CASO } from './casos';
 import { chave, mesmaEmpresa, slug } from './nomes';
 import { ehEquipe, ORIGEM, type Universo, type Reacao, type Multiverso, type PessoaInv, type NoU } from './investigacao';
 import type { Alvo, Caso } from './tipos';
@@ -33,6 +34,14 @@ export const LIMITE_DIA = 80;
 /** Envio desligado até a equipe definir a política dos disparos: a Mesa só escreve, revisa e cria rascunhos no Gmail. */
 export const ENVIO_LIBERADO = false;
 export const INTERVALO_DIAS = 30;
+export const SITE = 'https://www.produceria.com.br';
+/** Mensagem com o link do site no fim (uma vez só); com limite, quem encurta é o texto, nunca o link. */
+export function comSite(t: string, max = 1e5): string {
+  t = t.trim();
+  if (!t || /(?<!@)\bproduceria\.com\.br/i.test(t)) return t;
+  const n = max - SITE.length - 1;
+  return `${t.length > n ? t.slice(0, n + 1).replace(/\s+\S*$/, '') : t}\n${SITE}`;
+}
 export const RODAPE = 'Se preferir não receber mensagens da PRODUCERIA, responda com "sair" e tiramos seu contato da nossa lista.';
 
 const ORDEM_TIPO: Record<string, number> = { comercial: 0, nominal: 1, geral: 2, 'imprensa/marketing': 3 };
@@ -131,12 +140,12 @@ Regras da mensagem:
 - Corpo com até 110 palavras, 3 parágrafos curtos, tratamento pelo primeiro nome quando houver pessoa; se o e-mail for da empresa, comece com "Olá, equipe da <empresa>" e peça para encaminhar a quem cuida de produção.
 - Um único pedido no final, fácil de responder (sim/não ou uma data).
 - Tom direto e cordial, português do Brasil, sem jargão de agência, sem autopromoção, sem superlativos.
-- Assine como "Equipe PRODUCERIA". Não escreva o rodapé de descadastro: o Studio acrescenta.`,
+- Assine como "Equipe PRODUCERIA". Não escreva o link do site nem o rodapé de descadastro: o Studio acrescenta.`,
 };
 
 /** Monta o pedido à IA para um destinatário. */
 export function pedidoMensagem(x: Destino, email: EmailPub & { daEmpresa?: boolean }, casos: Caso[], objetivo: string): string {
-  const provas = casos.slice(0, 6).map((c) => `- ${c.titulo}${c.cliente ? ' · ' + c.cliente : ''}${c.resultado ? ' · ' + c.resultado : ''}`).join('\n');
+  const provas = ordenarCasos(casos, x.alvo?.perfil).map((c) => `- ${linhaCaso(c)}`).join('\n');
   return `${PERSONA.guia}
 
 DESTINATÁRIO
@@ -146,10 +155,10 @@ DESTINATÁRIO
 - Alvo da Captação: ${x.alvo ? `${x.alvo.status || ''} · gatilho: ${x.alvo.gatilho || '—'} · próximo passo: ${x.alvo.proximoPasso || '—'}` : 'não'}
 - Objetivo deste envio: ${objetivo || 'abrir conversa para orçar produção, adaptação e desdobramento de peças'}
 
-CASOS DA CASA (use no máximo um, só se encaixar)
+CASOS DA CASA (use no máximo um, só se encaixar${provas ? `. ${REGRA_CASO}` : ''})
 ${provas || '- nenhum caso cadastrado: não cite casos'}
 
-Responda só com JSON: {"estrategia": "2 frases: por que esta porta, esta oferta e este momento", "assunto": "", "corpo": "texto puro, parágrafos separados por linha em branco", "linkedin": "versão de até 280 caracteres para mensagem no LinkedIn", "proximo": "o próximo toque se não houver resposta em 4 dias úteis"}`;
+Responda só com JSON: {"estrategia": "2 frases: por que esta porta, esta oferta e este momento", "assunto": "", "corpo": "texto puro, parágrafos separados por linha em branco", "linkedin": "versão de até 260 caracteres para mensagem no LinkedIn", "proximo": "o próximo toque se não houver resposta em 4 dias úteis"}`;
 }
 
 const escH = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -158,12 +167,12 @@ const escH = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&
 export function htmlEmail(corpo: string): string {
   const pars = corpo.trim().split(/\n\s*\n/).map((p) => `<p style="margin:0 0 14px;font:15px/1.55 Helvetica,Arial,sans-serif;color:#171717">${escH(p).replace(/\n/g, '<br>')}</p>`).join('');
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#ffffff"><tr><td align="left" style="padding:8px 0">
-<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px"><tr><td style="padding:0 0 4px">${pars}</td></tr>
+<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px"><tr><td style="padding:0 0 4px">${pars}<p style="margin:0 0 14px;font:15px/1.55 Helvetica,Arial,sans-serif"><a href="${SITE}" style="color:#171717;font-weight:bold">${SITE.slice(8)}</a></p></td></tr>
 <tr><td style="border-top:1px solid #deded8;padding:12px 0 0;font:12px/1.5 Helvetica,Arial,sans-serif;color:#57574f">PRODUCERIA · São Paulo e Miami<br>${escH(RODAPE)}</td></tr></table></td></tr></table>`;
 }
 
 /** Texto puro do e-mail, com o rodapé. */
-export const textoEmail = (corpo: string) => `${corpo.trim()}\n\n--\nPRODUCERIA · São Paulo e Miami\n${RODAPE}`;
+export const textoEmail = (corpo: string) => `${corpo.trim()}\n${SITE}\n\n--\nPRODUCERIA · São Paulo e Miami\n${RODAPE}`;
 
 /** Destinatários com e-mail de um tipo de nó e a contagem do funil de contato. */
 export function resumo(l: Destino[]) {

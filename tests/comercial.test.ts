@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { montarUniverso, reacao, multiverso, ORIGEM, type OrgGrafo, type PessoaInv } from '../src/lib/investigacao';
-import { destinos, impedimento, pedidoMensagem, htmlEmail, textoEmail, resumo, RODAPE, LIMITE_DIA, conferir, consultas, lerResposta, pendente, placar, type ContatoOrg, type Disparo } from '../src/lib/comercial';
+import { destinos, impedimento, pedidoMensagem, htmlEmail, textoEmail, comSite, SITE, resumo, RODAPE, LIMITE_DIA, conferir, consultas, lerResposta, pendente, placar, type ContatoOrg, type Disparo } from '../src/lib/comercial';
+import { casosDaProposta, encaixe, ordenarCasos, premiado, REGRA_CASO } from '../src/lib/casos';
+import { provas } from '../src/paginas/captacao';
+import type { Caso } from '../src/lib/tipos';
 
 const org = (nome: string, ligacoes: OrgGrafo['ligacoes'] = []): OrgGrafo => ({ k: nome.toLowerCase(), nome, ligacoes });
 const pessoas: (PessoaInv & { email?: string; emailFonte?: string })[] = [
@@ -59,10 +62,52 @@ describe('Mesa comercial', () => {
     expect(p).toContain('nenhum caso cadastrado');
     const h = htmlEmail('Olá, <b>equipe</b>\n\nSegundo parágrafo');
     expect(h).toContain('&lt;b&gt;');
-    expect(h.match(/<p /g)).toHaveLength(2);
+    expect(h.match(/<p /g)).toHaveLength(3); // dois parágrafos e o site
     expect(h).not.toMatch(/#(?!171717|57574f|deded8|ffffff)[0-9a-f]{6}/i);
     expect(h).toContain(RODAPE.replace(/"/g, '&quot;'));
     expect(textoEmail('Oi')).toContain(RODAPE);
+  });
+  it('todo disparo leva o link do site, uma vez só, sem depender do texto gerado', () => {
+    expect(SITE).toBe('https://www.produceria.com.br');
+    expect(htmlEmail('Oi').split(`href="${SITE}"`)).toHaveLength(2);
+    expect(textoEmail('Oi')).toContain(SITE);
+    expect(textoEmail('Oi').indexOf(SITE)).toBeLessThan(textoEmail('Oi').indexOf(RODAPE));
+    expect(comSite('Oi')).toBe(`Oi\n${SITE}`);
+    expect(comSite(comSite('Oi'))).toBe(`Oi\n${SITE}`);
+    expect(comSite('veja www.produceria.com.br')).toBe('veja www.produceria.com.br');
+    expect(comSite('escreva para contato@produceria.com.br')).toContain(SITE); // e-mail não é link do site
+    const longa = comSite('palavra '.repeat(60), 300);
+    expect(longa.length).toBeLessThanOrEqual(300);
+    expect(longa).toMatch(/palavra\nhttps:\/\/www\.produceria\.com\.br$/);
+    expect(comSite('')).toBe('');
+  });
+});
+
+describe('casos como prova', () => {
+  const caso = (i: number, o: Partial<Caso> = {}): Caso => ({ id: 'c' + i, titulo: 'Caso ' + i, resumo: 'Papel ' + i, servicos: [], perfis: [], ano: '2020', ...o });
+  const C = [...Array.from({ length: 13 }, (_, i) => caso(i)), caso(98, { ano: '2026', resultado: 'Prata em X', cliente: 'Marca', agencia: 'Agência B' }), caso(99, { perfis: ['rede'] })];
+  it('o e-mail leva todos os casos, com o papel da casa e o resultado, os com resultado primeiro', () => {
+    const x = destinos(base).find((d) => d.id === 'p:pe-y')!, p = pedidoMensagem(x, x.emails[0], C, '');
+    for (const c of C) expect(p).toContain(`- ${c.titulo}`);
+    expect(p).toContain('- Caso 98 (Marca, Agência B, 2026): Papel 98 Resultado: Prata em X');
+    expect(p.indexOf('Caso 98')).toBeLessThan(p.indexOf('- Caso 0'));
+    expect(p).toContain(REGRA_CASO);
+  });
+  it('o perfil do alvo e os serviços pedidos vêm antes do resto', () => {
+    expect(ordenarCasos(C, 'rede')[0].id).toBe('c99');
+    expect(encaixe(caso(1, { servicos: ['OOH/DOOH'], perfis: ['rede'] }), 'rede', 'Painel OOH digital')).toBe(3);
+    expect(encaixe(caso(1), '', '')).toBe(0);
+  });
+  it('a proposta leva os que encaixam e sempre os premiados mais recentes', () => {
+    expect(casosDaProposta(C, 'rede').map((c) => c.id)).toEqual(['c99', 'c98']);
+    expect(casosDaProposta(C, 'eua').map((c) => c.id)).toEqual(['c98']);
+    expect(premiado(caso(1, { resultado: 'Mais de 200 carros abastecidos' }))).toBe(false);
+  });
+  it('a abordagem usa os Casos e, sem eles, as provas já citadas', () => {
+    expect(provas(C)).toContain('Prata em X');
+    expect(provas(C)).not.toContain('Black Box');
+    expect(provas([])).toContain('Black Box');
+    expect(provas([])).toContain('CHICOOH+');
   });
 });
 

@@ -59,7 +59,7 @@ describe('Multiverso da investigação', () => {
     expect(dados.nos.find((n: { id: string }) => n.id === 'p:pe-x').n).toBe('Xis </script> Lima');
   });
   it('leva só as fontes da casa que a página tem', () => {
-    document.head.innerHTML = '<style>@font-face{font-family:PTYPE;src:url(a)} @font-face{font-family:Outra;src:url(b)} body{}</style>';
+    document.head.innerHTML = '<style>@font-face{font-family:PTYPE;src:url(a)} @font-face{font-family:Outra;src:url(b)} @font-face{font-family:ABC Whyte;src:url(fontes/c.woff2);font-style:italic} body{}</style>';
     expect(fontesDaPagina()).toBe('@font-face{font-family:PTYPE;src:url(a)}');
   });
 });
@@ -93,5 +93,37 @@ describe('Pontes para o que está longe', () => {
     expect(A.every((a) => a.ger >= 3)).toBe(true);
     expect(A.map((a) => a.id)).toContain('p:pe-x');
     expect(A.find((a) => a.id === 'p:pe-x')!.missoes[0].tipo).toBe('trajetoria');
+  });
+});
+
+describe('Filtro "contratam produção gráfica" do multiverso', () => {
+  const G = montarUniverso({
+    agencias: [org('Casa Um'), org('Casa Dois')],
+    empresas: [org('Marca Loja', [], { radar: { criterios: ['varejo'], porque: '' } } as Partial<OrgGrafo>), org('Marca Digital'), org('Marca Embalagem'), org('Gráfica Teste')],
+    pessoas: [
+      { id: 'pe-a', nome: 'Pessoa A', cargo: 'Produtora gráfica', organizacao: 'Casa Um' },
+      { id: 'pe-b', nome: 'Pessoa B', cargo: 'Redatora', organizacao: 'Casa Dois', trajetoria: 'produtora gráfica na Casa Um' },
+      { id: 'pe-c', nome: 'Pessoa C', cargo: 'Gerente de trade marketing', organizacao: 'Marca Digital' },
+      { id: 'pe-d', nome: 'Pessoa D', cargo: 'Designer gráfico', organizacao: 'Casa Dois' },
+      { id: 'pe-e', nome: 'Pessoa E', cargo: 'Produtor gráfico', organizacao: 'Gráfica Teste' },
+    ],
+    orgsInv: [{ id: 'em-emb', nome: 'Marca Embalagem', nota: 'Troca de embalagem e materiais de PDV todo ano.' }], hoje: '2026-11-24',
+  });
+  const g = (id: string) => G.nos.get(id)?.compraGrafica || '';
+  it('marca quem contrata pelo cargo de hoje, não quem faz a peça nem quem trabalha numa gráfica', () => {
+    expect(g('p:pe-a')).toMatch(/Contrata produção gráfica: Produtora gráfica/);
+    expect(g('p:pe-c')).toMatch(/trade/);
+    expect(g('p:pe-b')).toBe('');
+    expect(g('p:pe-d')).toBe('');
+    expect(g('p:pe-e')).toBe('');
+  });
+  it('marca a casa por quem contrata lá, pelo PDV que ela diz e pelo ponto de venda; a gráfica fica de fora', () => {
+    expect(g('o:casa um')).toMatch(/Pessoa A/);
+    expect(g('o:casa dois')).toBe('');
+    expect(g('o:marca digital')).toMatch(/Pessoa C/);
+    expect(g('o:marca embalagem')).toMatch(/Compra material gráfico/);
+    expect(g('o:marca loja')).toMatch(/Ponto de venda/);
+    expect(g('o:grafica teste')).toBe('');
+    expect(G.nos.get('o:casa um')!.fatos.some((f) => /contrata produção gráfica/.test(f))).toBe(true);
   });
 });

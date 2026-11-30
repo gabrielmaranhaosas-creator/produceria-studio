@@ -9,7 +9,7 @@ import { banco, lerBase, type Colecao } from '../lib/db';
 import { montarGrafo, type MercadoBase, type MovimentoBase, type EmpresaMapa, type AgenciaMapa, type PessoaMapa } from '../lib/grafo';
 import { montarUniverso, reacao, multiverso, ORIGEM, type PessoaInv, type OrgInv, type LigacaoInv } from '../lib/investigacao';
 import { perguntar, ErroIA } from '../lib/ia';
-import { destinos, impedimento, pedidoMensagem, htmlEmail, textoEmail, resumo, idBloqueio, PERSONA, LIMITE_LOTE, LIMITE_DIA, ENVIO_LIBERADO, levarPara, focoPendente, FOCO_MESA, situacaoDe, pendente, consultas, conferir, placar, type ContatoOrg, type Disparo, type Bloqueio, type Destino, type Situacao, type LinhaPlacar, type ThreadGmail } from '../lib/comercial';
+import { destinos, impedimento, pedidoMensagem, htmlEmail, textoEmail, comSite, SITE, resumo, idBloqueio, PERSONA, LIMITE_LOTE, LIMITE_DIA, ENVIO_LIBERADO, levarPara, focoPendente, FOCO_MESA, situacaoDe, pendente, consultas, conferir, placar, type ContatoOrg, type Disparo, type Bloqueio, type Destino, type Situacao, type LinhaPlacar, type ThreadGmail } from '../lib/comercial';
 import { registrarContato, sugerirProximo, type Resultado } from '../lib/cadencia';
 import { mesmaEmpresa, slug } from '../lib/nomes';
 import type { Alvo, Caso } from '../lib/tipos';
@@ -155,8 +155,8 @@ export function montar(root: HTMLElement): () => void {
         ${i.erro ? `<p class="dp-imp" role="alert">${esc(i.erro)}</p>` : ''}
         ${i.estrategia ? `<p class="note"><b>Estratégia:</b> ${esc(i.estrategia)}</p>` : ''}
         ${i.email ? `<div class="f"><label>Assunto</label><input data-campo="assunto" value="${esc(i.assunto)}" ${feito ? 'disabled' : ''}></div>
-        <div class="f"><label>Mensagem</label><textarea rows="8" data-campo="corpo" ${feito ? 'disabled' : ''}>${esc(i.corpo)}</textarea></div>` : ''}
-        ${i.linkedin ? `<p class="note"><b>LinkedIn:</b> ${esc(i.linkedin)} <button type="button" class="lnk" data-copia="${esc(i.id)}">Copiar</button>${x?.linkedin ? ` <a href="${esc(x.linkedin)}" target="_blank" rel="noopener">Abrir perfil ↗</a>` : ''}</p>` : ''}
+        <div class="f"><label>Mensagem <span class="note">(entra no fim: ${SITE.slice(8)})</span></label><textarea rows="8" data-campo="corpo" ${feito ? 'disabled' : ''}>${esc(i.corpo)}</textarea></div>` : ''}
+        ${i.linkedin ? `<p class="note"><b>LinkedIn:</b> ${esc(comSite(i.linkedin, 300))} <button type="button" class="lnk" data-copia="${esc(i.id)}">Copiar</button>${x?.linkedin ? ` <a href="${esc(x.linkedin)}" target="_blank" rel="noopener">Abrir perfil ↗</a>` : ''}</p>` : ''}
         ${i.proximo ? `<p class="note"><b>Se não responder:</b> ${esc(i.proximo)}</p>` : ''}
         <div class="acts">${i.email && !feito ? `<label class="dp-ok"><input type="checkbox" data-ok="${esc(i.id)}" ${i.ok ? 'checked' : ''}> Aprovado</label>
           ${ENVIO_LIBERADO ? `<button type="button" class="sm" data-env="${esc(i.id)}" ${ocupado || !i.corpo ? 'disabled' : ''}>Enviar</button>` : ''}<button type="button" class="ghost sm" data-ras="${esc(i.id)}" ${ocupado || !i.corpo ? 'disabled' : ''}>Rascunho no Gmail</button>` : ''}
@@ -202,7 +202,7 @@ export function montar(root: HTMLElement): () => void {
       renderFila(); avisar(`Escrevendo para ${x.nome}…`);
       try {
         const r = (await perguntar(pedidoMensagem(x, e, casos, objetivo), { json: true, tier: 'complex' })) as Partial<ItemFila> | null;
-        Object.assign(it, { assunto: String(r?.assunto || '').slice(0, 120), corpo: String(r?.corpo || ''), estrategia: String(r?.estrategia || ''), linkedin: String(r?.linkedin || '').slice(0, 300), proximo: String(r?.proximo || ''), estado: '' });
+        Object.assign(it, { assunto: String(r?.assunto || '').slice(0, 120), corpo: String(r?.corpo || ''), estrategia: String(r?.estrategia || ''), linkedin: comSite(String(r?.linkedin || ''), 300), proximo: String(r?.proximo || ''), estado: '' });
       } catch (err) { Object.assign(it, { estado: 'erro', erro: err instanceof ErroIA ? err.message : 'A escrita falhou. Tente de novo.' }); if (err instanceof ErroIA && /limite|autoriza|disponível/.test(err.message)) break; }
       sel.delete(id); guardar(); renderFila();
     }
@@ -325,7 +325,7 @@ export function montar(root: HTMLElement): () => void {
     else if (d.env && ENVIO_LIBERADO) { const x = porId(d.env), i = fila.find((y) => y.id === d.env); if (x && i && confirm(`Enviar agora para ${x.nome} <${i.email}>?`)) { ocupado = true; await sair(d.env, 'enviado'); ocupado = false; render(); } }
     else if (d.ras) { ocupado = true; await sair(d.ras, 'rascunho'); ocupado = false; render(); }
     else if (d.tira) { fila = fila.filter((i) => i.id !== d.tira); guardar(); renderFila(); }
-    else if (d.copia) { const i = fila.find((y) => y.id === d.copia); try { await navigator.clipboard.writeText(i?.linkedin || ''); avisar('Mensagem copiada. Cole no LinkedIn.'); } catch { avisar('Não foi possível copiar.'); } }
+    else if (d.copia) { const i = fila.find((y) => y.id === d.copia); try { await navigator.clipboard.writeText(comSite(i?.linkedin || '', 300)); avisar('Mensagem copiada. Cole no LinkedIn.'); } catch { avisar('Não foi possível copiar.'); } }
     else if (d.bloq) {
       const i = fila.find((y) => y.id === d.bloq); if (!i?.email || !confirm(`Marcar ${i.email} como "não contatar"? Nenhum e-mail sairá mais para este endereço.`)) return;
       const bl: Bloqueio = { id: idBloqueio(i.email), email: i.email, motivo: 'marcado na mesa comercial', em: new Date().toISOString() };

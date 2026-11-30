@@ -6,6 +6,8 @@ import { ETAPAS } from '../lib/prioridade';
 import { banco, type Colecao } from '../lib/db';
 import { perguntar, ErroIA } from '../lib/ia';
 import { buscar, calcular, itemDe, rotulo, SERVICOS, type ItemProposta } from '../lib/servicos';
+import { casosDaProposta, linhaCaso, ordenarCasos, REGRA_CASO } from '../lib/casos';
+import { comSite, SITE } from '../lib/comercial';
 import type { Alvo, Caso } from '../lib/tipos';
 import { seletor, comId, abaNoEndereco, type Dialogo } from './dom';
 import { vazio, abrirDialogo, devolverFoco, confirmarNoBotao, barras, contar, painel, irPara, barrasFaceta, filtrarFacetas, etiquetasFiltro, cliqueFaceta, type Facetas } from '../componentes';
@@ -31,7 +33,11 @@ const ATRACAO = [
 export const MOTIVOS_DESCARTE = ['Sem fit de perfil', 'Tem produção própria', 'Sem contato acessível', 'Momento errado', 'Conflito com cliente', 'Outro'];
 
 const HUB = 'a PRODUCERIA, hub de produção e craft em São Paulo e Miami (arte-final, retoque, adaptação de campanhas, motion, edição, HTML, produção gráfica, comunicação visual, mídia exterior OOH/DOOH, produção audiovisual e fotografia; não trabalha com eventos)';
-const PROVAS = 'Ouro em Industry Craft no Cannes Lions 2019 ("Black Box", com a JWT, crédito de print production); base em Miami desde 2020, com a Produceria Miami em parceria com a CHICOOH+ para OOH/DOOH no exterior desde jan/2025 (case Broto Legal em Londres, final da FIFA Women\'s Champions Cup, fev/2026); projeto e desenvolvimento da ação "Raspe Seus Dados" (GUT para Mercado Livre, mar/2026); hub de três empresas (criação, produções, digitais); núcleos de produção offline e online com arte-final, retoque, revisão, motion, edição e HTML; pré-checagem e relatório de craft com rodadas e ajustes registrados.';
+const CASA = 'base em Miami desde 2020, com a Produceria Miami em parceria com a CHICOOH+ para OOH/DOOH no exterior desde jan/2025 (case Broto Legal em Londres, final da FIFA Women\'s Champions Cup, fev/2026); hub de três empresas (criação, produções, digitais); núcleos de produção offline e online com arte-final, retoque, revisão, motion, edição e HTML; pré-checagem e relatório de craft com rodadas e ajustes registrados.';
+/** Enquanto os Casos não carregam (ou sem banco), as provas que a casa já citava. */
+const PROVAS_BASE = 'Ouro em Industry Craft no Cannes Lions 2019 ("Black Box", com a JWT, crédito de print production); projeto e desenvolvimento da ação "Raspe Seus Dados" (GUT para Mercado Livre, mar/2026)';
+/** Provas que o texto pode citar: todos os Casos, os que encaixam no alvo primeiro, e os fatos da casa. */
+export const provas = (casos: Caso[], perfil?: string) => (casos.length ? ordenarCasos(casos, perfil).map((c) => `- ${linhaCaso(c)}`).join('\n') : `- ${PROVAS_BASE}`) + `\n- A casa: ${CASA}`;
 
 export interface Abordagem { insight: string; angulo: string; mensagem: string; cadencia: { dia: string; canal: string; texto: string }[]; pergunta: string; em: string }
 export interface Proposta { itens: ItemProposta[]; rodadas: number; parcelas: number; validade: number; texto: string; em: string }
@@ -259,8 +265,9 @@ ALVO: ${a.nome}${a.contato ? ' · contato: ' + a.contato : ''}
 PERFIL: ${p?.nome || a.perfil} · dor típica: ${p?.dor || '—'} · oferta de entrada: ${p?.entrada || '—'}
 GATILHO (por que agora): ${a.gatilho || 'não informado'}
 NOTAS DA EQUIPE: ${a.notas || '—'}
-PROVAS QUE PODEM SER CITADAS: ${PROVAS}
-Regras: não invente fatos sobre o alvo além do que está acima; o que for suposição sobre o alvo, escreva como pergunta. A mensagem tem no máximo 90 palavras e termina com um pedido pequeno (15 minutos, ou mandar um KV para teste).
+PROVAS QUE PODEM SER CITADAS (no máximo duas, as que mais encaixam):
+${provas(C, a.perfil)}
+Regras: ${REGRA_CASO} Não invente fatos sobre o alvo além do que está acima; o que for suposição sobre o alvo, escreva como pergunta. A mensagem tem no máximo 90 palavras e termina com um pedido pequeno (15 minutos, ou mandar um KV para teste). Não escreva o link do site: o Studio acrescenta.
 Responda só com JSON: {"insight": "1 frase: o que provavelmente dói para eles agora", "angulo": "1 frase: por que a Produceria e não outra", "mensagem": "texto pronto para LinkedIn ou e-mail", "cadencia": [{"dia": "D0", "canal": "LinkedIn|E-mail|Telefone", "texto": "resumo do toque"}, {"dia": "D+4", "canal": "", "texto": ""}, {"dia": "D+10", "canal": "", "texto": ""}], "pergunta": "1 pergunta de descoberta para a primeira conversa"}`, { json: true })) as Partial<Abordagem> | null;
         if (!r || typeof r !== 'object' || !r.mensagem) throw new ErroIA('A resposta não trouxe a mensagem. Tente de novo.');
         const ab: Abordagem = { insight: String(r.insight || ''), angulo: String(r.angulo || ''), mensagem: String(r.mensagem), pergunta: String(r.pergunta || ''),
@@ -286,14 +293,14 @@ Responda só com JSON: {"insight": "1 frase: o que provavelmente dói para eles 
     const ab = a.abordagem;
     if (!ab) return '<p class="note">Preencha o porquê de agora e as notas: a abordagem fica melhor com contexto real.</p>';
     return `<div class="lc-box"><p><b>Insight:</b> ${esc(ab.insight)}</p><p><b>Ângulo:</b> ${esc(ab.angulo)}</p><p><b>Pergunta de descoberta:</b> ${esc(ab.pergunta)}</p></div>
-    <div class="lc-box"><p class="lc-pre" id="ab_msg">${esc(ab.mensagem)}</p><div class="acts"><button type="button" class="sm" id="ab_cp">Copiar mensagem</button>${['Mapeado', 'Pesquisado'].includes(a.status || 'Mapeado') ? '<button type="button" class="ghost sm" id="ab_env">Já enviei → Abordado</button>' : ''}</div></div>
+    <div class="lc-box"><p class="lc-pre" id="ab_msg">${esc(comSite(ab.mensagem))}</p><div class="acts"><button type="button" class="sm" id="ab_cp">Copiar mensagem</button>${['Mapeado', 'Pesquisado'].includes(a.status || 'Mapeado') ? '<button type="button" class="ghost sm" id="ab_env">Já enviei → Abordado</button>' : ''}</div></div>
     ${ab.cadencia.length ? `<div class="tw"><table class="cp-cad"><thead><tr><th scope="col"><span class="th">Quando</span></th><th scope="col"><span class="th">Canal</span></th><th scope="col"><span class="th">Toque</span></th></tr></thead><tbody>${ab.cadencia.map((c) => `<tr><td class="num">${esc(c.dia)}</td><td>${esc(c.canal)}</td><td>${esc(c.texto)}</td></tr>`).join('')}</tbody></table></div>` : ''}
     <p class="note">Gerado em ${dt(ab.em)}. Revise antes de enviar: o Studio não envia mensagens.</p>`;
   }
   function ligarAbordagem(a: AlvoDoc) {
     const cp = D.querySelector<HTMLButtonElement>('#ab_cp');
     if (cp) cp.onclick = async () => {
-      try { await navigator.clipboard.writeText(a.abordagem!.mensagem); avisar('Mensagem copiada. O Studio não envia: cole no LinkedIn ou no e-mail.'); cp.textContent = 'Copiada'; }
+      try { await navigator.clipboard.writeText(comSite(a.abordagem!.mensagem)); avisar('Mensagem copiada. O Studio não envia: cole no LinkedIn ou no e-mail.'); cp.textContent = 'Copiada'; }
       catch { const r = document.createRange(); r.selectNodeContents($('#ab_msg')); const s = getSelection(); s?.removeAllRanges(); s?.addRange(r); avisar('Selecione o texto e copie.'); }
     };
     const env = D.querySelector<HTMLButtonElement>('#ab_env');
@@ -349,12 +356,12 @@ Responda só com JSON: {"insight": "1 frase: o que provavelmente dói para eles 
         bIA.disabled = true; bIA.textContent = 'Escrevendo…'; el.querySelector('#pp_e')!.textContent = '';
         try {
           const servs = pr.itens.map((i) => i.descricao).join(' ').toLowerCase();
-          const casos = C.map((c) => ({ c, s: ((c.perfis || []).includes(a.perfil || '') ? 2 : 0) + (c.servicos || []).filter((x) => servs.includes(x.toLowerCase().split('/')[0].slice(0, 6))).length }))
-            .filter((x) => x.s > 0).sort((x, y) => y.s - x.s).slice(0, 3)
-            .map(({ c }) => `${c.titulo} (${[c.cliente, c.agencia, c.ano].filter(Boolean).join(', ')}): ${c.resumo || ''}${c.resultado ? ' Resultado: ' + c.resultado : ''}`);
-          const txtIA = await perguntar(`Escreva o texto de uma proposta comercial de ${HUB}. Provas da casa: Ouro em Industry Craft no Cannes Lions 2019 com o case "Black Box"; OOH/DOOH internacional pela Produceria Miami com a CHICOOH+; projeto e desenvolvimento de "Raspe Seus Dados", GUT para Mercado Livre. Português do Brasil, tom direto e específico, sem jargão vazio.
+          const casos = casosDaProposta(C, a.perfil, servs).map(linhaCaso);
+          const txtIA = await perguntar(`Escreva o texto de uma proposta comercial de ${HUB}. Fatos da casa: ${CASA} Português do Brasil, tom direto e específico, sem jargão vazio.
 Cliente: ${a.nome}${a.contato ? ' (' + a.contato + ')' : ''}. Por que agora: ${a.gatilho || 'não informado'}. Notas: ${a.notas || '—'}.
-Casos da casa que podem ser citados (use até 3, só estes, sem inventar detalhes): ${casos.length ? casos.join(' | ') : 'nenhum caso cadastrado combina com este alvo'}.
+Casos da casa que podem ser citados (use até 3, só estes, sem inventar detalhes):
+${casos.length ? casos.map((c) => `- ${c}`).join('\n') : '- nenhum caso cadastrado combina com este alvo'}
+${REGRA_CASO}
 Serviços: ${pr.itens.map((i) => `${i.qtd}× ${i.descricao}${i.opcional ? ' (opcional)' : ''}`).join('; ')}.
 Escreva só três seções em markdown, sem valores (os valores entram numa tabela à parte): "## Entendimento" (2 a 3 frases sobre o desafio provável do cliente; o que for suposição, escreva como pergunta), "## Como a Produceria trabalha" (3 a 5 bullets: fluxo, pré-checagem antes do envio, rodadas contadas, relatório de craft) e "## Por que a Produceria" (2 a 3 frases com provas). Não invente clientes, números ou prêmios além dos citados.`, { aoEscrever: (t) => { const x = el.querySelector<HTMLTextAreaElement>('#pp_txt'); if (x) x.value = t; } });
           pr.texto = String(txtIA);
@@ -381,7 +388,7 @@ Escreva só três seções em markdown, sem valores (os valores entram numa tabe
     const brlC = (c: number) => brl(c / 100);
     const t = calcular(pr.itens), e = calcular(pr.itens.filter((i) => !i.opcional)), opc = pr.itens.some((i) => i.opcional);
     const linha = (x: { total: number }, r: string) => `**${r}: ${brlC(x.total)}**${pr.parcelas > 1 ? ` · em ${pr.parcelas}x de ${brlC(Math.ceil(x.total / pr.parcelas))}` : ''}`;
-    const md = [`# Proposta · ${a.nome}`, `PRODUCERIA · ${new Date().toLocaleDateString('pt-BR')}`, '', pr.texto || '', '', '## Escopo e investimento',
+    const md = [`# Proposta · ${a.nome}`, `PRODUCERIA · ${new Date().toLocaleDateString('pt-BR')} · ${SITE}`, '', pr.texto || '', '', '## Escopo e investimento',
       '| Serviço | Qtd. | Valor de referência | Desconto | Total |', '| --- | --- | --- | --- | --- |',
       ...pr.itens.map((i) => `| ${i.descricao}${i.opcional ? ' *(opcional)*' : ''} | ${String(i.qtd).replace('.', ',')} | ${brlC(i.unit)} | ${i.desconto ? i.desconto + '%' : '—'} | ${brlC(calcular([i]).total)} |`),
       '', opc ? linha(e, 'Escopo essencial') : '', linha(t, opc ? 'Escopo completo' : 'Total'), '', '## Condições',

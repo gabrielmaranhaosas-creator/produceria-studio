@@ -10,10 +10,11 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 /** JSON que pode morar dentro de <script>: nada de "</script>" nem "<!--" no meio. */
 const jsonSeguro = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 
-/** As @font-face da PTYPE e da ABC Whyte que a página do Studio carrega (em data: URI), para o arquivo levar junto. */
+/** As @font-face da PTYPE e da ABC Whyte que a página do Studio carrega (em data: URI), para o arquivo levar junto. A itálica fica de fora: no
+ * claude.ai ela é um arquivo ao lado da página (fontes/) e o caminho não existiria no arquivo baixado. */
 export function fontesDaPagina(doc: Document = document): string {
   const out: string[] = [];
-  doc.querySelectorAll('style').forEach((s) => { for (const m of (s.textContent || '').matchAll(/@font-face\s*\{[^}]*\}/g)) if (/PTYPE|ABC Whyte/.test(m[0]) && !out.includes(m[0])) out.push(m[0]); });
+  doc.querySelectorAll('style').forEach((s) => { for (const m of (s.textContent || '').matchAll(/@font-face\s*\{[^}]*\}/g)) if (/PTYPE|ABC Whyte/.test(m[0]) && !/url\(fontes\//.test(m[0]) && !out.includes(m[0])) out.push(m[0]); });
   return out.join('\n');
 }
 

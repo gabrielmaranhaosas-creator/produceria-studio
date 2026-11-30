@@ -3,14 +3,87 @@
 // Sem biblioteca: o .xlsx é um zip de XML montado aqui; o PDF é escrito à mão (Helvetica para o texto e os títulos
 // em PTYPE desenhados num canvas e embutidos como imagem, porque a fonte da casa só existe em woff2).
 
+import logo from '../casca/logo.svg?raw';
+
 export interface Kpi { rotulo: string; valor: string; nota?: string }
 export interface Item { titulo: string; detalhe?: string; link?: string }
 export type Bloco =
   | { t: 'secao'; titulo: string }
-  | { t: 'tabela'; titulo?: string; colunas: string[]; linhas: string[][] }
+  | { t: 'tabela'; titulo?: string; colunas: string[]; linhas: string[][]; quebra?: boolean }
   | { t: 'barras'; titulo: string; itens: { rotulo: string; valor: number; texto: string }[] }
   | { t: 'lista'; titulo?: string; itens: Item[] };
-export interface Relatorio { titulo: string; olho?: string; descricao?: string; filtros: string[]; kpis: Kpi[]; blocos: Bloco[]; em: Date; versao?: string; endereco?: string }
+export interface Relatorio { titulo: string; olho?: string; descricao?: string; filtros: string[]; kpis: Kpi[]; blocos: Bloco[]; em: Date; versao?: string; endereco?: string; parecer?: Parecer }
+
+// ---------------------------------------------------------------- parecer: análise, diagnóstico, ações e decisões
+export type Base = 'CONFIRMADO' | 'HIPÓTESE' | 'FALTA EVIDÊNCIA';
+export interface Parecer {
+  sintese: string;
+  analise: { ponto: string; evidencia: string; base: Base }[];
+  diagnostico: { tema: string; situacao: 'Forte' | 'Atenção' | 'Crítico'; porque: string }[];
+  acoes: { prioridade: 'Alta' | 'Média' | 'Baixa'; acao: string; responsavel: string; prazo: string; porque: string }[];
+  decisoes: { decisao: string; opcoes: string; recomendacao: string; ate: string }[];
+}
+export const AVISO_PARECER = 'Parecer redigido pelo Claude só com os dados desta tela. É proposta: a equipe confere e decide.';
+
+/** Pedido ao Claude: os dados da tela (enxutos) e o formato do parecer. */
+export function pedidoParecer(R: Omit<Relatorio, 'em'>, contexto: string): string {
+  const linhas: string[] = [`Tela: ${R.olho || ''} › ${R.titulo}`, R.descricao ? `Para que serve: ${R.descricao}` : '', R.filtros.length ? `Filtros ativos: ${R.filtros.join(', ')}` : 'Sem filtros.'];
+  if (R.kpis.length) linhas.push('Indicadores:', ...R.kpis.map((k) => `- ${k.rotulo}: ${k.valor}${k.nota ? ` (${k.nota})` : ''}`));
+  for (const b of R.blocos) {
+    if (b.t === 'secao') linhas.push(`\n## ${b.titulo}`);
+    else if (b.t === 'barras') linhas.push(`${b.titulo}:`, ...b.itens.slice(0, 30).map((i) => `- ${i.rotulo}: ${i.texto}`));
+    else if (b.t === 'lista') linhas.push(`${b.titulo || 'Lista'} (${b.itens.length}):`, ...b.itens.slice(0, 40).map((i) => `- ${i.titulo}${i.detalhe ? ' — ' + i.detalhe.slice(0, 220) : ''}`), b.itens.length > 40 ? `… e mais ${b.itens.length - 40}` : '');
+    else linhas.push(`${b.titulo || 'Tabela'} (${b.linhas.length} linhas):`, b.colunas.join(' | '), ...b.linhas.slice(0, 60).map((l) => l.join(' | ').slice(0, 300)), b.linhas.length > 60 ? `… e mais ${b.linhas.length - 60} linhas` : '');
+  }
+  let dados = linhas.filter(Boolean).join('\n');
+  if (dados.length > 24000) dados = dados.slice(0, 24000) + '\n… (cortado)';
+  return `${contexto}
+A PRODUCERIA separa os negócios em dois lados que não se misturam: Privado (marcas e agências) e Público (governo, licitações). A Gestão soma os dois. Fale só do lado desta tela.
+
+Escreva o parecer gerencial desta tela para a diretoria comercial da PRODUCERIA, usando SOMENTE os dados abaixo.
+- sintese: 2 a 3 frases com o que a tela mostra e o que mais importa agora.
+- analise: 3 a 6 leituras dos números e itens; evidencia cita o dado exato; base = CONFIRMADO (está nos dados), HIPÓTESE (inferência) ou FALTA EVIDÊNCIA.
+- diagnostico: 2 a 5 temas, situacao = Forte, Atenção ou Crítico, porque cita o dado.
+- acoes: 3 a 6 ações concretas da PRODUCERIA, prioridade = Alta, Média ou Baixa. responsavel só se o nome estiver nos dados; senão "a definir". prazo só se a data estiver nos dados ou for relativa ("esta semana"); nunca invente data.
+- decisoes: 1 a 3 decisões que a diretoria precisa tomar, com opcoes, recomendacao e ate (prazo, mesma regra).
+Se os dados forem poucos, diga isso na síntese e proponha como completar. Responda só o JSON:
+{"sintese":"","analise":[{"ponto":"","evidencia":"","base":""}],"diagnostico":[{"tema":"","situacao":"","porque":""}],"acoes":[{"prioridade":"","acao":"","responsavel":"","prazo":"","porque":""}],"decisoes":[{"decisao":"","opcoes":"","recomendacao":"","ate":""}]}
+
+DADOS DA TELA
+${dados}`;
+}
+
+/** Confere a resposta do Claude; o que vier fora do formato é descartado. */
+export function lerParecer(x: unknown): Parecer | null {
+  if (!x || typeof x !== 'object') return null;
+  const o = x as Record<string, unknown>, t = (v: unknown, max = 600) => limpo(typeof v === 'string' ? v : v == null ? '' : String(v)).slice(0, max);
+  const arr = (v: unknown) => (Array.isArray(v) ? v.filter((i) => i && typeof i === 'object').slice(0, 8) as Record<string, unknown>[] : []);
+  const um = <T extends string>(v: unknown, ok: readonly T[], pad: T): T => { const s = chaveSimples(t(v)); return ok.find((k) => chaveSimples(k) === s) || pad; };
+  const P: Parecer = {
+    sintese: t(o.sintese, 900),
+    analise: arr(o.analise).map((i) => ({ ponto: t(i.ponto), evidencia: t(i.evidencia), base: um(i.base, ['CONFIRMADO', 'HIPÓTESE', 'FALTA EVIDÊNCIA'] as const, 'HIPÓTESE') })).filter((i) => i.ponto),
+    diagnostico: arr(o.diagnostico).map((i) => ({ tema: t(i.tema, 120), situacao: um(i.situacao, ['Forte', 'Atenção', 'Crítico'] as const, 'Atenção'), porque: t(i.porque) })).filter((i) => i.tema),
+    acoes: arr(o.acoes).map((i) => ({ prioridade: um(i.prioridade, ['Alta', 'Média', 'Baixa'] as const, 'Média'), acao: t(i.acao), responsavel: t(i.responsavel, 80) || 'a definir', prazo: t(i.prazo, 60) || 'a definir', porque: t(i.porque) })).filter((i) => i.acao),
+    decisoes: arr(o.decisoes).map((i) => ({ decisao: t(i.decisao), opcoes: t(i.opcoes), recomendacao: t(i.recomendacao), ate: t(i.ate, 60) || 'a definir' })).filter((i) => i.decisao),
+  };
+  const ordem = { Alta: 0, Média: 1, Baixa: 2 }, grav = { Crítico: 0, Atenção: 1, Forte: 2 };
+  P.acoes.sort((a, b) => ordem[a.prioridade] - ordem[b.prioridade]); P.diagnostico.sort((a, b) => grav[a.situacao] - grav[b.situacao]);
+  return P.sintese || P.analise.length || P.acoes.length ? P : null;
+}
+const chaveSimples = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/** O parecer vira seções e tabelas, antes dos dados da tela: o PDF e o Excel saem com ele sem código à parte. */
+export function comParecer(R: Relatorio): Relatorio {
+  const P = R.parecer;
+  if (!P) return R;
+  const b: Bloco[] = [{ t: 'secao', titulo: 'Parecer da Produceria' }];
+  if (P.analise.length) b.push({ t: 'tabela', quebra: true, titulo: 'Análise', colunas: ['Leitura', 'Evidência', 'Base'], linhas: P.analise.map((i) => [i.ponto, i.evidencia, i.base]) });
+  if (P.diagnostico.length) b.push({ t: 'tabela', quebra: true, titulo: 'Diagnóstico', colunas: ['Tema', 'Situação', 'Por quê'], linhas: P.diagnostico.map((i) => [i.tema, i.situacao, i.porque]) });
+  if (P.acoes.length) b.push({ t: 'tabela', quebra: true, titulo: 'Ações', colunas: ['Prioridade', 'Ação', 'Responsável', 'Prazo', 'Por quê', 'Feito?'], linhas: P.acoes.map((i) => [i.prioridade, i.acao, i.responsavel, i.prazo, i.porque, '']) });
+  if (P.decisoes.length) b.push({ t: 'tabela', quebra: true, titulo: 'Decisões', colunas: ['Decisão', 'Opções', 'Recomendação', 'Até', 'Decidido'], linhas: P.decisoes.map((i) => [i.decisao, i.opcoes, i.recomendacao, i.ate, '']) });
+  b.push({ t: 'secao', titulo: 'Dados da tela' });
+  return { ...R, blocos: [...b, ...R.blocos] };
+}
 
 const limpo = (s: string | null | undefined) => (s || '').replace(/\s+/g, ' ').trim();
 const dois = (n: number) => String(n).padStart(2, '0');
@@ -27,9 +100,10 @@ export function extrair(raiz: HTMLElement): Omit<Relatorio, 'em' | 'versao' | 'e
   };
   // texto com espaço entre os elementos ("19/11/2026" + "vence" não grudam), sem o que é só para leitor de tela
   const txt = (el: Element | null | undefined): string => {
-    if (!el) return '';
-    const p: string[] = [], w = document.createTreeWalker(el, 4);
-    for (let n = w.nextNode(); n; n = w.nextNode()) if (!n.parentElement?.closest('.sr,.k-seta,[aria-hidden="true"]')) p.push(n.nodeValue || '');
+    const fora = '.sr,.k-seta,.perigo,[aria-hidden="true"]', p: string[] = [];
+    if (!el || el.closest(fora)) return '';
+    const ler = (n: Node) => { if (n.nodeType === 3) p.push(n.nodeValue || ''); else if (n.nodeType === 1 && !(n as Element).matches(fora)) n.childNodes.forEach(ler); };
+    ler(el);
     return limpo(p.join(' ')).replace(/ ([,.;:)])/g, '$1').replace(/\( /g, '(');
   };
   const rotuloDe = (el: Element) => { const a = el.previousElementSibling; return a?.matches('.lab, h3, h4, .caption, .lc-colh') ? txt(a) : undefined; };
@@ -38,7 +112,7 @@ export function extrair(raiz: HTMLElement): Omit<Relatorio, 'em' | 'versao' | 'e
     titulo: txt(cab?.querySelector('h1')) || limpo(document.title.split('·')[0]) || 'PRODUCERIA Studio',
     olho: txt(cab?.querySelector('.eyebrow')), descricao: txt(cab?.querySelector('.lead')), filtros: [], kpis: [], blocos: [],
   };
-  R.filtros = [...new Set([...raiz.querySelectorAll('[aria-pressed="true"]')].filter((e) => !oculto(e)).map((e) => e.matches('.k') ? 'Detalhe: ' + txt(e.querySelector('.kl')) : txt(e).replace(/\s*\d[\d.]*$/, ''))
+  R.filtros = [...new Set([...raiz.querySelectorAll('[aria-pressed="true"]:not([data-cat])')].filter((e) => !oculto(e)).map((e) => e.matches('.k') ? 'Detalhe: ' + txt(e.querySelector('.kl')) : txt(e).replace(/\s*\d[\d.]*$/, ''))
     .filter((t) => t && !/^(tod[oa]s?|tudo)\b/i.test(t)))];
   const feitos: Element[] = [];
   const dentro = (el: Element) => feitos.some((f) => f !== el && f.contains(el));
@@ -61,8 +135,10 @@ export function extrair(raiz: HTMLElement): Omit<Relatorio, 'em' | 'versao' | 'e
       if (itens.length) R.blocos.push({ t: 'barras', titulo, itens });
     } else {
       const col = el.matches('.lc-col'), itens = (col ? [...el.querySelectorAll('.lc-card')] : [...el.children].filter((c) => c.tagName === 'LI')).filter((li) => !oculto(li)).map((li) => {
-        const b = li.querySelector('b, strong'), titulo = txt(b) || txt(li).slice(0, 120), a = li.querySelector<HTMLAnchorElement>('a[href^="https://"]');
-        return { titulo, detalhe: limpo(txt(li).replace(titulo, '')), link: a?.href };
+        // sem negrito, o título é o link que abre o item; senão, o começo do texto, sem partir palavra nem endereço
+        const tudo = txt(li), l = txt(li.querySelector('a')), a = li.querySelector<HTMLAnchorElement>('a[href^="https://"]');
+        const titulo = txt(li.querySelector('b, strong')) || (l && tudo.startsWith(l) ? l : tudo.length > 120 ? tudo.slice(0, 121).replace(/\s+\S*$/, '') : tudo);
+        return { titulo, detalhe: limpo(tudo.replace(titulo, '')), link: a?.href };
       }).filter((i) => i.titulo);
       if (itens.length) R.blocos.push({ t: 'lista', titulo: col ? txt(el.querySelector('.lab, .lc-colh')) : rotuloDe(el), itens });
     }
@@ -125,8 +201,8 @@ interface Aba { nome: string; linhas: Cel[][]; estilos?: Record<number, number>;
 
 function planilha(a: Aba): string {
   const linhas = a.linhas.map((l, r) => `<row r="${r + 1}">${l.map((c, i) => {
-    if (c == null || c === '') return '';
     const ref = coluna(i) + (r + 1), s = a.estilos?.[r];
+    if (c == null || c === '') return s === 2 || s === 9 ? `<c r="${ref}" s="${s}"/>` : '';
     if (typeof c === 'object') return `<c r="${ref}" s="${c.s ?? s ?? 0}"${c.v != null ? ' t="str"' : ''}><f>${xe(c.f)}</f>${c.v != null ? `<v>${xe(c.v)}</v>` : ''}</c>`;
     if (typeof c === 'number') return `<c r="${ref}" s="${s ?? 0}"><v>${c}</v></c>`;
     const t = s == null || s === 7 ? tipar(c) : null;
@@ -134,19 +210,26 @@ function planilha(a: Aba): string {
   }).join('')}</row>`).join('');
   const k = a.cab, fim = a.linhas.length, ult = Math.max(...a.linhas.map((l) => l.length), 1);
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">`
+    + '<sheetPr><tabColor rgb="FF000000"/><pageSetUpPr fitToPage="1"/></sheetPr>'
     + `<sheetViews><sheetView workbookViewId="0"${k == null ? '' : '><pane ySplit="' + (k + 1) + '" topLeftCell="A' + (k + 2) + '" activePane="bottomLeft" state="frozen"/></sheetView'}${k == null ? '/>' : '>'}</sheetViews>`
     + `<cols>${a.larg.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${linhas}</sheetData>`
-    + (k != null && fim > k + 1 ? `<autoFilter ref="A${k + 1}:${coluna(ult - 1)}${a.linhas[fim - 1]?.some((c) => typeof c === 'object' && c && 'f' in c && /SUBTOTAL/.test(c.f)) ? fim - 1 : fim}"/>` : '') + '</worksheet>';
+    + (k != null && fim > k + 1 ? `<autoFilter ref="A${k + 1}:${coluna(ult - 1)}${a.linhas[fim - 1]?.some((c) => typeof c === 'object' && c && 'f' in c && /SUBTOTAL/.test(c.f)) ? fim - 1 : fim}"/>` : '')
+    + '<pageMargins left="0.5" right="0.5" top="0.7" bottom="0.7" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>'
+    + `<headerFooter><oddHeader>&amp;L&amp;"Arial,Bold"PRODUCERIA&amp;"Arial,Regular" Studio&amp;R${xe(a.nome.replace(/&/g, '&&'))}</oddHeader><oddFooter>&amp;LPRODUCERIA · Das ideias à produção.&amp;R&amp;P / &amp;N</oddFooter></headerFooter></worksheet>`;
 }
 
 /** Uma aba por bloco (tabela, gráfico, lista), mais o resumo com origem, filtros e indicadores. */
 export function abas(R: Relatorio): Aba[] {
   const meta = `PRODUCERIA Studio · ${R.titulo} · gerado em ${quando(R.em)}${R.filtros.length ? ' · filtros: ' + R.filtros.join(', ') : ''}`;
   const resumo: Aba = {
-    nome: 'Resumo', cab: undefined, larg: [34, 22, 60], estilos: { 0: 1, 1: 6 },
-    linhas: [[R.titulo], [R.descricao || ''], [], ['Gerado em', quando(R.em)], ['Tela', (R.olho || '') + (R.endereco ? ` (${R.endereco})` : '')], ['Versão do Studio', R.versao || ''], ['Filtros ativos', R.filtros.join(' · ') || 'nenhum']],
+    nome: 'Resumo', cab: undefined, larg: [34, R.parecer ? 90 : 22, 60], estilos: { 0: 1, 1: 6 },
+    linhas: [['PRODUCERIA', '', 'Das ideias à produção.'], [], [R.titulo], [R.descricao || ''], [], ['Gerado em', quando(R.em)], ['Tela', (R.olho || '') + (R.endereco ? ` (${R.endereco})` : '')], ['Versão do Studio', R.versao || ''], ['Filtros ativos', R.filtros.join(' · ') || 'nenhum']],
   };
-  resumo.estilos![3] = 0;
+  resumo.estilos = { 0: 2, 2: 1, 3: 6 };
+  if (R.parecer) {
+    resumo.linhas.push([], ['Síntese', R.parecer.sintese], ['', AVISO_PARECER]);
+    resumo.estilos[resumo.linhas.length - 2] = 9; resumo.estilos[resumo.linhas.length - 1] = 6;
+  }
   if (R.kpis.length) {
     resumo.linhas.push([], ['Indicador', 'Valor', 'Nota']);
     resumo.estilos![resumo.linhas.length - 1] = 2;
@@ -168,13 +251,14 @@ export function abas(R: Relatorio): Aba[] {
     else if (b.t === 'barras') { cab = ['Item', 'Valor']; dados = b.itens.map((i) => [i.rotulo, i.valor]); }
     else { cab = ['Título', 'Detalhe', 'Link']; dados = b.itens.map((i) => [i.titulo, i.detalhe || '', i.link ? { f: `HYPERLINK("${i.link.replace(/"/g, '""')}","abrir")`, v: 'abrir', s: 8 } : '']); }
     const linhas: Cel[][] = [[titulo], [meta], cab, ...dados], estilos: Record<number, number> = { 0: 1, 1: 6, 2: 2 };
+    if (b.t === 'tabela' && b.quebra) dados.forEach((_, i) => { estilos[i + 3] = 10; });
     // totais que respeitam o filtro (SUBTOTAL 109): só nas colunas em que todo valor é número
     const numericas = cab.map((_, c) => dados.length > 1 && dados.every((l) => typeof l[c] === 'number' || (typeof l[c] === 'string' && (l[c] === '' || (tipar(l[c] as string)?.f ?? 5) !== 5))) && dados.some((l) => l[c] !== ''));
     if (numericas.some(Boolean)) {
       linhas.push(cab.map((_, c) => (c === 0 && !numericas[0] ? 'Total (linhas visíveis)' : numericas[c] ? { f: `SUBTOTAL(109,${coluna(c)}4:${coluna(c)}${dados.length + 3})`, s: 7 } : null)));
       estilos[linhas.length - 1] = 7;
     }
-    const larg = cab.map((h, c) => Math.min(60, Math.max(10, h.length + 2, ...dados.slice(0, 200).map((l) => String(typeof l[c] === 'object' ? 'abrir' : l[c] ?? '').length + 2))));
+    const larg = cab.map((h, c) => Math.min(b.t === 'tabela' && b.quebra ? 48 : 60, Math.max(10, h.length + 2, ...dados.slice(0, 200).map((l) => String(typeof l[c] === 'object' ? 'abrir' : l[c] ?? '').length + 2))));
     L.push({ nome: nomeAba(titulo), linhas, estilos, cab: 2, larg });
   }
   return L;
@@ -183,9 +267,9 @@ export function abas(R: Relatorio): Aba[] {
 const ESTILOS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="&quot;R$&quot; #,##0.00"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy"/></numFmts>`
   + `<fonts count="5"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="15"/><name val="Arial"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Arial"/></font><font><sz val="9"/><color rgb="FF6B6B68"/><name val="Arial"/></font><font><b/><sz val="10"/><name val="Arial"/></font></fonts>`
   + `<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF000000"/><bgColor indexed="64"/></patternFill></fill></fills>`
-  + `<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top style="thin"><color rgb="FF000000"/></top><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="9">`
-  + [[0, 0, 0, 0], [0, 1, 0, 0], [0, 2, 2, 0], [164, 0, 0, 0], [9, 0, 0, 0], [165, 0, 0, 0], [0, 3, 0, 0], [0, 4, 0, 1], [0, 4, 0, 0]]
-    .map(([n, f, p, b]) => `<xf numFmtId="${n}" fontId="${f}" fillId="${p}" borderId="${b}" xfId="0"${n ? ' applyNumberFormat="1"' : ''}${f ? ' applyFont="1"' : ''}${p ? ' applyFill="1"' : ''}${b ? ' applyBorder="1"' : ''}/>`).join('')
+  + `<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top style="thin"><color rgb="FF000000"/></top><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="11">`
+  + [[0, 0, 0, 0], [0, 1, 0, 0], [0, 2, 2, 0], [164, 0, 0, 0], [9, 0, 0, 0], [165, 0, 0, 0], [0, 3, 0, 0], [0, 4, 0, 1], [0, 4, 0, 0], [0, 4, 0, 1, 1], [0, 0, 0, 0, 1]]
+    .map(([n, f, p, b, q]) => `<xf numFmtId="${n}" fontId="${f}" fillId="${p}" borderId="${b}" xfId="0"${n ? ' applyNumberFormat="1"' : ''}${f ? ' applyFont="1"' : ''}${p ? ' applyFill="1"' : ''}${b ? ' applyBorder="1"' : ''}${q ? ' applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>' : '/>'}`).join('')
   + `</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 
 export async function xlsx(R: Relatorio): Promise<Uint8Array> {
@@ -235,6 +319,10 @@ const pstr = (s: string) => '(' + s.replace(/[\\()]/g, '\\$&') + ')';
 const hex16 = (s: string) => '<FEFF' + [...s].map((c) => c.charCodeAt(0).toString(16).padStart(4, '0')).join('') + '>';
 const f2 = (n: number) => +n.toFixed(2);
 
+/** O logo do topo do Studio como caminho de PDF (o SVG só tem retas; a cor vem de quem desenha). */
+const LOGO = () => (logo.match(/ d="([^"]+)"/)?.[1] || '').split('Z').map((f) => f.match(/[\d.]+/g) || []).filter((n) => n.length)
+  .map((n) => n.map((v, i) => (i % 2 ? `${v} ${i === 1 ? 'm' : 'l'}` : v)).join(' ') + ' h').join('\n') + '\nf*';
+
 interface Img { w: number; h: number; dados: Uint8Array; pw: number; ph: number }
 /** Título em PTYPE (a fonte da casa, já carregada na página) desenhado em tons de cinza; null fora do navegador. */
 async function titulo(s: string, pt: number, max: number, claro: boolean): Promise<Img | null> {
@@ -273,9 +361,15 @@ export async function pdf(R: Relatorio): Promise<Uint8Array> {
   const ret = (x: number, yy: number, w: number, h: number, c: number) => ops.push(`${c} g ${f2(x)} ${f2(yy)} ${f2(w)} ${f2(h)} re f`);
   const linha = (x1: number, yy: number, x2: number, c = LIN, w = 0.5) => ops.push(`${c} G ${w} w ${f2(x1)} ${f2(yy)} m ${f2(x2)} ${f2(yy)} l S`);
   const img = (i: Img, x: number, yy: number) => { imgs.push(i); ops.push(`q ${f2(i.pw)} 0 0 ${f2(i.ph)} ${f2(x)} ${f2(yy)} cm /I${imgs.length} Do Q`); };
+  /** Logo com a base das letras em yy e a altura delas em h; devolve a largura. No SVG, as letras vão de x 84 a 5543 e de y 200 a 1000. */
+  const marca = (x: number, yy: number, h: number, c: number) => {
+    const s = h / 800;
+    ops.push(`/Span << /ActualText (PRODUCERIA) >> BDC q ${c} g ${s.toFixed(5)} 0 0 ${(-s).toFixed(5)} ${f2(x - 84 * s)} ${f2(yy + 1000 * s)} cm /L Do Q EMC`);
+    return 5460 * s;
+  };
   const nova = () => {
     ops = []; paginas.push({ ops, links: [] }); y = PH - M;
-    if (paginas.length > 1) { T(M, PH - 30, 'PRODUCERIA STUDIO', 6.5, { b: true, tc: 0.8 }); const t = ansi(R.titulo); T(PW - M - largura(t, 7), PH - 30, t, 7, { c: MUT }); linha(M, PH - 36, PW - M); y = PH - 56; }
+    if (paginas.length > 1) { marca(M, PH - 30, 6.5, INK); const t = ansi(R.titulo); T(PW - M - largura(t, 7), PH - 30, t, 7, { c: MUT }); linha(M, PH - 36, PW - M); y = PH - 56; }
   };
   const cabe = (h: number) => { if (y - h < BASE) nova(); };
   const secao = async (s: string) => {
@@ -290,7 +384,7 @@ export async function pdf(R: Relatorio): Promise<Uint8Array> {
   nova();
   const capa = await titulo(R.titulo, 30, CW, true), alt = Math.max(210, 120 + (capa ? capa.ph : 34));
   ret(0, PH - alt, PW, alt, 0);
-  T(M, PH - 46, 'PRODUCERIA', 10, { b: true, c: 0.96, tc: 2.2 });
+  marca(M, PH - 48, 15, 0.96);
   T(PW - M - largura('Das ideias à produção.', 7.5), PH - 46, ansi('Das ideias à produção.'), 7.5, { c: 0.72 });
   if (R.olho) T(M, PH - 92, ansi(R.olho).toUpperCase(), 7, { c: 0.72, tc: 0.9 });
   if (capa) img(capa, M, PH - 104 - capa.ph); else T(M, PH - 130, ansi(R.titulo).toUpperCase(), 26, { b: true, c: 0.96 });
@@ -301,18 +395,32 @@ export async function pdf(R: Relatorio): Promise<Uint8Array> {
   T(M, y, ansi(meta), 7.5, { c: MUT }); y -= 12;
   if (R.filtros.length) for (const l of quebrar('Filtros ativos: ' + R.filtros.join(' · '), 7.5, CW, true)) { T(M, y, l, 7.5, { b: true }); y -= 11; }
   y -= 10;
+  if (R.parecer?.sintese) {
+    const L = quebrar(R.parecer.sintese, 10.5, CW - 28, true), A = quebrar(AVISO_PARECER, 7, CW - 28), h = 30 + L.length * 14 + A.length * 10;
+    cabe(h + 10);
+    ret(M, y - h, 3, h, 0); ret(M + 3, y - h, CW - 3, h, 0.96);
+    T(M + 16, y - 16, ansi('SÍNTESE DO PARECER'), 6.5, { b: true, c: MUT, tc: 0.9 });
+    let yy = y - 32; for (const l of L) { T(M + 16, yy, l, 10.5, { b: true }); yy -= 14; }
+    for (const l of A) { T(M + 16, yy, l, 7, { c: MUT }); yy -= 10; }
+    y -= h + 16;
+  }
 
   // indicadores
   if (R.kpis.length) {
-    const G = 10, n = Math.min(4, R.kpis.length), w = (CW - G * (n - 1)) / n, h = 62;
+    const G = 10, n = Math.min(4, R.kpis.length), w = (CW - G * (n - 1)) / n;
     for (let i = 0; i < R.kpis.length; i += n) {
+      // o rótulo é medido com folga por causa do espaço entre as letras
+      const parte = R.kpis.slice(i, i + n), maior = Math.max(...parte.flatMap((k) => ansi(k.valor).split(' ').map((p) => largura(p, 15, true))));
+      const tv = f2(Math.max(8, Math.min(15, (15 * (w - 19)) / maior))); // número comprido encolhe, não parte no meio
+      const fila = parte.map((k) => [quebrar(k.rotulo.toUpperCase(), 7.3, w - 18), quebrar(k.valor, tv, w - 18, true), k.nota ? quebrar(k.nota, 7, w - 18) : ['']]);
+      const extra = [8.5, 17, 9].map((e, p) => e * (Math.max(...fila.map((c) => c[p].length)) - 1)), h = 62 + extra[0] + extra[1] + extra[2];
       cabe(h + G);
-      R.kpis.slice(i, i + n).forEach((k, j) => {
+      fila.forEach(([r, v, o], j) => {
         const x = M + j * (w + G);
         ops.push(`${LIN} G 0.5 w ${f2(x)} ${f2(y - h)} ${f2(w)} ${h} re S`);
-        T(x + 9, y - 15, quebrar(k.rotulo, 6.5, w - 18)[0].toUpperCase(), 6.5, { c: MUT, tc: 0.5 });
-        T(x + 9, y - 37, quebrar(k.valor, 15, w - 18, true)[0], 15, { b: true });
-        if (k.nota) T(x + 9, y - 51, quebrar(k.nota, 7, w - 18)[0], 7, { c: MUT });
+        r.forEach((l, q) => T(x + 9, y - 15 - q * 8.5, l, 6.5, { c: MUT, tc: 0.5 }));
+        v.forEach((l, q) => T(x + 9, y - 37 - extra[0] - q * 17, l, tv, { b: true }));
+        o.forEach((l, q) => { if (l) T(x + 9, y - 51 - extra[0] - extra[1] - q * 9, l, 7, { c: MUT }); });
       });
       y -= h + G;
     }
@@ -348,7 +456,7 @@ export async function pdf(R: Relatorio): Promise<Uint8Array> {
       const n = Math.max(b.colunas.length, ...b.linhas.map((l) => l.length));
       const nat = Array.from({ length: n }, (_, c) => Math.min(200, Math.max(28, largura(ansi(b.colunas[c] || ''), 7, true), ...b.linhas.slice(0, 200).map((l) => largura(ansi(l[c] || ''), 7.5))) + 10));
       const k = CW / nat.reduce((s, x) => s + x, 0), cw = nat.map((x) => x * k);
-      const num = Array.from({ length: n }, (_, c) => b.linhas.every((l) => !l[c] || numero(l[c].replace(/^R\$\s*/, '')) != null || tipar(l[c]) != null));
+      const num = Array.from({ length: n }, (_, c) => b.linhas.some((l) => l[c]) && b.linhas.every((l) => !l[c] || numero(l[c].replace(/^R\$\s*/, '')) != null || tipar(l[c]) != null));
       const cab = () => {
         if (!b.colunas.length) return;
         const L = b.colunas.map((h, c) => quebrar(h, 7, cw[c] - 8, true)), h = Math.max(...L.map((l) => l.length)) * 9 + 6;
@@ -376,7 +484,7 @@ export async function pdf(R: Relatorio): Promise<Uint8Array> {
   paginas.forEach((p, i) => {
     ops = p.ops;
     linha(M, 40, PW - M);
-    T(M, 28, ansi('PRODUCERIA · Das ideias à produção.'), 7, { c: MUT });
+    T(M + marca(M, 28, 5, MUT) + 7, 28, ansi('Das ideias à produção.'), 7, { c: MUT });
     const n = `${i + 1} / ${paginas.length}`; T(PW - M - largura(n, 7), 28, n, 7, { c: MUT });
   });
 
@@ -392,7 +500,8 @@ export async function pdf(R: Relatorio): Promise<Uint8Array> {
   };
   const imgIds: number[] = [];
   for (const i of imgs) { imgIds.push(objs.length + 1); novo(juntar([enc.encode(`<< /Type /XObject /Subtype /Image /Width ${i.w} /Height ${i.h} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length ${i.dados.length} >>\nstream\n`), i.dados, enc.encode('\nendstream')])); }
-  const recursos = `<< /Font << /F1 3 0 R /F2 4 0 R >>${imgs.length ? ' /XObject << ' + imgIds.map((id, k) => `/I${k + 1} ${id} 0 R`).join(' ') + ' >>' : ''} >>`;
+  novo(await fluxo('/Type /XObject /Subtype /Form /BBox [0 0 5628 1100]', latin(LOGO())));
+  const recursos = `<< /Font << /F1 3 0 R /F2 4 0 R >> /XObject << /L ${objs.length} 0 R${imgIds.map((id, k) => ` /I${k + 1} ${id} 0 R`).join('')} >> >>`;
   const pagIds: number[] = [];
   for (const p of paginas) {
     const cont = objs.length + 1; novo(await fluxo('', latin(p.ops.join('\n'))));

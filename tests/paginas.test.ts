@@ -222,6 +222,21 @@ describe('Licitações', () => {
     expect(raiz.querySelector('[data-desc="pncp-2"]')).toBeNull(); // sai do radar
   });
 
+  it('descarta sozinha a vencida fora da carteira e respeita a que a equipe manteve', async () => {
+    const { vencidasParaDescartar } = await import('../src/paginas/licitacoes');
+    const L = [
+      { id: 'v', prazo: '2026-11-20T10:00' }, { id: 'c', prazo: '2026-11-20', carteira: true }, { id: 'm', prazo: '2026-11-20', mantida: true },
+      { id: 'd', prazo: '2026-11-20', triagem: 'Descartar' }, { id: 'a', prazo: '2026-11-25' }, { id: 's' },
+    ] as any[];
+    expect(vencidasParaDescartar(L, '2026-11-25')).toEqual(['v']);
+    const db = bancoFalso({ ...base, b2g: { ...base.b2g, 'pncp-9': { objeto: 'Painel em lona', orgao: 'Prefeitura D', uf: 'PR', score: 80, prazo: '2000-01-01', fonte: 'Cérebro' } } });
+    const { raiz } = await montar('licitacoes', db);
+    await espera();
+    expect(db.dados.b2g['pncp-9']).toMatchObject({ triagem: 'Descartar', motivoDescarte: 'Prazo vencido' });
+    expect(db.dados.b2g['pncp-1'].triagem).toBeUndefined();
+    expect(raiz.querySelector('[data-desc="pncp-9"]')).toBeNull();
+  });
+
   it('a carteira avança de etapa e a habilitação alterna o status', async () => {
     const db = bancoFalso({ ...base, b2g: { ...base.b2g, 'pncp-1': { ...base.b2g['pncp-1'], carteira: true, etapa: 'Triagem' } } });
     const { raiz } = await montar('licitacoes', db);
@@ -837,10 +852,15 @@ describe('Casca própria', () => {
     expect([...raiz.querySelectorAll('.cs-abas .tab')].map((a) => a.textContent)).toEqual(['Captação', 'Agenda de contatos', 'Mesa comercial', 'Reação em cadeia']);
     expect(raiz.querySelector('.cs-abas [aria-current="page"]')?.textContent).toBe('Captação');
     expect(raiz.querySelector('#csAv .badge')?.textContent).toBe('1');
+    expect(raiz.querySelector<HTMLAnchorElement>('a.cs-volta')?.getAttribute('href')).toBe('#alertas'); // sem histórico: volta ao começo do lado
     location.hash = '#tabela'; window.dispatchEvent(new HashChangeEvent('hashchange')); await espera();
     expect(montadas).toEqual(['captacao', 'tabela']);
     expect(raiz.querySelector('[data-nicho].on')?.textContent).toBe('Gestão');
     expect([...raiz.querySelectorAll('.cs-abas .tab')].map((a) => a.textContent)).toEqual(['Tabela de serviços', 'Casos', 'Biblioteca']);
+    expect(raiz.querySelector('#csVolta')?.textContent).toBe('← Voltar · Novos negócios'); // diz para onde volta
+    location.hash = '#captacao'; window.dispatchEvent(new HashChangeEvent('hashchange')); await espera();
+    expect(raiz.querySelector('#csVolta')).toBeNull(); // voltou: a pilha desce, sem vaivém
+    expect(raiz.querySelector('a.cs-volta')?.getAttribute('href')).toBe('#alertas');
     location.hash = '';
   });
 });
