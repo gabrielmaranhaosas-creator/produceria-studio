@@ -45,7 +45,7 @@ ${HTML_CRM(EQUIPE_PUBLICA.map((p) => p.nome.split(' ')[0]))}
    <input type="search" id="q" placeholder="Buscar pessoa ou empresa" autocomplete="off" aria-label="Buscar pessoa ou empresa na rede">
    <div class="seg" role="group" aria-label="Mostrar"><button type="button" data-f="tudo" aria-pressed="true">Tudo</button><button type="button" data-f="decide" aria-pressed="false">Quem decide</button><button type="button" data-f="comum" aria-pressed="false">Em comum</button></div>
    <span class="rv-so-arvore"><button type="button" class="acao" data-av-melhores>Abrir melhores caminhos</button><button type="button" class="acao" data-av-recolher>Recolher</button></span>
-   <span class="rv-so-mapa" hidden><button type="button" class="acao" id="btFora" aria-pressed="false" hidden>Mostrar sem ponte</button><button type="button" class="acao" data-svg>Baixar SVG</button></span>
+   <span class="rv-so-mapa" hidden><span class="centro-chip" id="centroChip" hidden></span><button type="button" class="acao" id="btFora" aria-pressed="false" hidden>Mostrar sem ponte</button><button type="button" class="acao" data-svg>Baixar SVG</button></span>
   </div>
   <div class="leg rv-leg" id="leg" role="group" aria-label="Legenda e filtro por tipo"></div>
   <div class="rv-area">
@@ -119,7 +119,7 @@ function rodar(rolar = true) {
   const equipe = slots.map((s) => s.pessoa).filter((p): p is Pessoa => !!p);
   if (!equipe.length) { msg('Carregue o arquivo de pelo menos uma pessoa.'); return; }
   const pub = $<HTMLInputElement>('#pub').checked;
-  R = montarRede(equipe, pub ? paraRede(bdAtual) : {}); M = multiverso(R); Q = reacao(R); sel = ''; lim = 20;
+  R = montarRede(equipe, pub ? paraRede(bdAtual) : {}); M = multiverso(R); Q = reacao(R); centro = ZERO; Mc = null; tween = null; sel = ''; lim = 20;
   resultado(); if (rolar) location.hash = '#rede';
   const semConexoes = equipe.filter((p) => !p.conexoes.length).map((p) => p.nome.split(' ')[0]);
   msg(semConexoes.length ? `Rede montada com a pesquisa pública. Falta a lista de conexões de ${semConexoes.join(' e ')}: arraste o .zip do LinkedIn (com Conexões marcado) no quadro de cada um.` : '');
@@ -143,8 +143,16 @@ const lista = (L: No[]) => L.length ? `<ul class="li">${L.map((n) => `<li><butto
 
 /* ── 05 · multiverso radial ── */
 /** Raio de cada volta: equipe perto do centro, as voltas seguintes para fora, e o anel "sem ponte ainda" por último. */
-const raioDe = (g: number) => [0, 120, 300, 450, 580, 690, 790][g] ?? 790 + (g - 6) * 90;
+const raioDe = (g: number) => {
+  const base = [0, 120, 300, 450, 580, 690, 790][g] ?? 790 + (g - 6) * 90;
+  // com outro ponto no centro, a 1ª volta cresce com o número de vizinhos e empurra as de fora
+  const r1 = centro !== ZERO && Mc ? Math.max(170, (Mc.voltas[1] || []).length * 17) : 120;
+  return g === 0 ? 0 : base + (r1 - 120);
+};
 const pos = new Map<string, { x: number; y: number; r: number; a: number }>();
+/** O centro do multiverso: a MENTO, ou o ponto que alguém transformou em centro. */
+let centro = ZERO, Mc: Multiverso | null = null, tween: { de: Map<string, { x: number; y: number }>; t0: number } | null = null;
+const mv = (): Multiverso => (centro === ZERO || !Mc ? M! : Mc);
 let ARCOS: { t: Tipo; a0: number; a1: number; n: number }[] = [];
 let RAIOS: number[] = [], RFORA = 0, VB0 = 560, mostrarFora = false, kDesenho = 1;
 /** Unidades do desenho por pixel da tela: com ela, pontos e nomes guardam um tamanho mínimo legível em qualquer zoom. */
@@ -152,11 +160,11 @@ const escalaK = () => { const w = svg().getBoundingClientRect().width; return w 
 /** Altura do palco sobre a largura: a câmera tem o formato do palco (nada de quadrado espremido num palco largo). */
 const aspecto = () => { const B = svg().getBoundingClientRect(); return B.width > 0 && B.height > 0 ? B.height / B.width : 1; };
 function layout() {
-  pos.clear(); const m = M!, r = R!;
-  pos.set(ZERO, { x: 0, y: 0, r: 22, a: 0 });
+  pos.clear(); const m = mv(), r = R!;
+  pos.set(m.voltas[0][0], { x: 0, y: 0, r: 22, a: 0 });
   const eq = m.voltas[1] || [];
   // setores da equipe proporcionais ao tamanho da rede de cada um
-  const peso = eq.map((id) => Math.max(1, (m.voltas[2] || []).filter((x) => m.pai.get(x)?.id === id).length)), tot = peso.reduce((a, b) => a + b, 0);
+  const peso = eq.map((id) => { const f = (m.voltas[2] || []).filter((x) => m.pai.get(x)?.id === id).length; return centro === ZERO ? Math.max(1, f) : 1 + Math.sqrt(f); }), tot = peso.reduce((a, b) => a + b, 0);
   let a0 = -Math.PI / 2; const setor = new Map<string, [number, number]>();
   eq.forEach((id, i) => { const da = (peso[i] / tot) * Math.PI * 2; setor.set(id, [a0, a0 + da]); const a = a0 + da / 2; pos.set(id, { x: Math.cos(a) * raioDe(1), y: Math.sin(a) * raioDe(1), r: 11, a }); a0 += da; });
   const OURO = 0.6180339887, tam = (n: No, esc2: number) => (n.tipo === 'empresa' ? (2.8 + n.nota / 12) * Math.max(0.6, esc2) : (1.6 + n.nota / 26) * esc2 + 0.6);
@@ -201,6 +209,7 @@ const vbInicial = () => {
 };
 const svg = () => $<SVGSVGElement>('#svg');
 let tZoom = 0;
+document.getElementById('svg')!.addEventListener('dblclick', (ev) => { const g = (ev.target as Element).closest<HTMLElement>('[data-ir]'); if (g) { ev.preventDefault(); tornarCentro(g.dataset.ir!); } });
 new ResizeObserver(() => { if (R && modo === 'mapa' && svg().getBoundingClientRect().width) { const a = aspecto(); vb = sel ? vb : vbInicial(); svg().setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.w * a}`); } }).observe(document.getElementById('svg')!);
 const aplicarVb = () => { svg().setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.w * aspecto()}`); svg().style.setProperty('--k', escalaK().toFixed(3)); clearTimeout(tZoom); tZoom = window.setTimeout(() => { const k = escalaK(); if (R && Math.abs(k / kDesenho - 1) > 0.12) desenharMv(); }, 140); };
 function visivel(n: No) { return filtro === 'tudo' || n.tipo === 'zero' || n.tipo === 'equipe' || (filtro === 'decide' ? (n.tipo === 'contato' ? n.nivel === 'decide' : n.fatos.some((f) => /decide/.test(f))) : n.quem.length > 1); }
@@ -224,9 +233,12 @@ const ICONE: Partial<Record<Tipo, string>> = { anunciante: 'i-anunciante', agenc
 /** Fio curvo: a curva puxa para o centro, como uma teia. */
 const curva = (a: { x: number; y: number }, b: { x: number; y: number }) => { const mx = (a.x + b.x) / 2 * 0.86, my = (a.y + b.y) / 2 * 0.86; return `M${a.x.toFixed(1)} ${a.y.toFixed(1)}Q${mx.toFixed(1)} ${my.toFixed(1)} ${b.x.toFixed(1)} ${b.y.toFixed(1)}`; };
 function desenharMv() {
-  if (sel && M!.fora.includes(sel) && !mostrarFora) mostrarFora = true;
-  const antes = VB0; layout(); const r = R!, m = M!, aceso = new Set(sel ? caminho(m, sel) : []); kDesenho = escalaK(); const K = kDesenho;
-  if (antes !== VB0 && !sel) { vb = vbInicial(); aplicarVb(); }
+  if (sel && mv().fora.includes(sel) && !mostrarFora) mostrarFora = true;
+  const antes = VB0; layout();
+  // transição do centro: cada ponto desliza da posição antiga para a nova
+  if (tween) { const t = Math.min(1, (performance.now() - tween.t0) / 700), e = 1 - Math.pow(1 - t, 3); for (const [id, p] of pos) { const o = tween.de.get(id) || { x: 0, y: 0 }; pos.set(id, { ...p, x: o.x + (p.x - o.x) * e, y: o.y + (p.y - o.y) * e }); } if (t < 1) requestAnimationFrame(() => desenharMv()); else tween = null; }
+  const r = R!, m = mv(), aceso = new Set(sel ? caminho(m, sel) : []); kDesenho = escalaK(); const K = kDesenho;
+  if (antes !== VB0 && !sel && !tween) { vb = vbInicial(); aplicarVb(); }
   const foraSet = new Set(m.fora), mostra = (n: No) => visivel(n) && !ocultos.has(tipoDe(n));
   const top = new Set([...r.nos.values()].filter((n) => n.tipo !== 'zero' && n.tipo !== 'equipe' && mostra(n)).sort((a, b) => b.nota - a.nota).slice(0, 28).map((n) => n.id));
   const viz = new Set(sel ? (r.adj.get(sel) || []).map((a) => a.b) : []);
@@ -246,27 +258,27 @@ function desenharMv() {
   }
   for (const [id, p] of pos) {
     const n = r.nos.get(id)!; if (!mostra(n)) continue;
-    const t = tipoDe(n), on = aceso.has(id), miudo = t === 'pessoa' && !top.has(id) && !on, R0 = n.tipo === 'zero' ? Math.max(34, 22 * K) : n.tipo === 'equipe' ? Math.max(15, 11 * K) : miudo ? Math.max(p.r, 2.5 * K) : Math.max(p.r * 1.35, 6, 7 * K);
-    const cls = `no t-${t}${viz.has(id) ? ' viz' : ''}${foraSet.has(id) ? ' longe' : ''}${n.quem.length > 1 ? ' com' : ''}${on ? ' on' : ''}${id === sel ? ' sel' : ''}`;
+    const t = tipoDe(n), on = aceso.has(id), miudo = t === 'pessoa' && !top.has(id) && !on, R0 = id === centro && n.tipo !== 'zero' ? Math.max(26, 18 * K) : n.tipo === 'zero' && centro !== ZERO ? Math.max(18, 13 * K) : n.tipo === 'zero' ? Math.max(34, 22 * K) : n.tipo === 'equipe' ? Math.max(15, 11 * K) : miudo ? Math.max(p.r, 2.5 * K) : Math.max(p.r * 1.35, 6, 7 * K);
+    const cls = `no t-${t}${id === centro && centro !== ZERO ? ' centro' : ''}${viz.has(id) ? ' viz' : ''}${foraSet.has(id) ? ' longe' : ''}${n.quem.length > 1 ? ' com' : ''}${on ? ' on' : ''}${id === sel ? ' sel' : ''}`;
     const rot = `${esc(n.nome)}${n.tipo === 'zero' ? '' : ', ' + (LEGENDA.find(([k]) => k === t)?.[1].replace(/s$/, '') || 'Equipe')}${n.sub && n.tipo !== 'zero' && n.tipo !== 'empresa' ? ', ' + esc(n.sub) : ''}`;
     let g = `<g class="${cls}" transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})" data-ir="${esc(id)}" role="button" aria-label="${rot}" tabindex="${n.tipo === 'zero' || n.tipo === 'equipe' || top.has(id) ? 0 : -1}"><title>${rot}</title>`;
     if (n.tipo === 'zero') { const z = R0 / 34; g += `<circle r="${(90 * z).toFixed(1)}" fill="url(#halo)" class="halo"/><circle r="${R0.toFixed(1)}" class="disc"/><g class="lz" transform="scale(${z.toFixed(3)}) translate(-26 -9) scale(0.076)">${LOGO_MAPA}</g>`; }
     else {
-      if (on || id === sel) g += `<circle r="${(R0 * 2.2).toFixed(1)}" fill="url(#halo)"/>`;
+      if (on || id === sel || id === centro) g += `<circle r="${(R0 * (id === centro ? 3.2 : 2.2)).toFixed(1)}" fill="url(#halo)"${id === centro ? ' class="halo"' : ''}/>`;
       g += `<circle r="${R0.toFixed(1)}" class="disc"/>`;
       const ic = ICONE[t], s = R0 * 1.25; if (ic && R0 >= 4.5) g += `<use href="#${ic}" x="${(-s / 2).toFixed(1)}" y="${(-s / 2).toFixed(1)}" width="${s.toFixed(1)}" height="${s.toFixed(1)}" class="ic"/>`;
       if (t === 'decide' && R0 >= 4.5) { const bR = Math.max(3, R0 * 0.42); g += `<g transform="translate(${(R0 * 0.78).toFixed(1)} ${(-R0 * 0.78).toFixed(1)})"><circle r="${bR.toFixed(1)}" class="selo"/><use href="#i-estrela" x="${(-bR * 0.75).toFixed(1)}" y="${(-bR * 0.75).toFixed(1)}" width="${(bR * 1.5).toFixed(1)}" height="${(bR * 1.5).toFixed(1)}" class="ic-selo"/></g>`; }
     }
     pts += g + '</g>';
-    if (n.tipo !== 'zero' && (!miudo || viz.has(id) || id === sel)) {
+    if ((n.tipo !== 'zero' || centro !== ZERO) && (!miudo || viz.has(id) || id === sel || id === centro)) {
       const dist = R0 + 6 * K, dx = Math.cos(p.a) * dist, dy = Math.sin(p.a) * dist, ali = Math.abs(Math.cos(p.a)) < 0.3 ? 'middle' : Math.cos(p.a) > 0 ? 'start' : 'end';
-      const fs = (n.tipo === 'equipe' ? 14 : 12) * K, pr = id === sel ? 1e4 : on ? 5e3 : n.tipo === 'equipe' ? 4e3 : viz.has(id) ? 3e3 : (top.has(id) ? 1e3 : 0) + n.nota + (t === 'decide' ? 30 : 0);
-      cand.push({ x: p.x + dx, y: p.y + dy + (Math.abs(Math.cos(p.a)) < 0.3 ? (Math.sin(p.a) > 0 ? fs * 0.8 : 0) : fs * 0.35), ali, txt: curto(n.tipo === 'equipe' ? n.nome.split(' ')[0] : n.nome, estreito ? 15 : 26), cls: `rot t-${t}${on || id === sel ? ' on' : ''}${viz.has(id) ? ' viz' : ''}`, pr, fs });
+      const fs = (n.tipo === 'equipe' ? 14 : 12) * K, pr = id === centro ? 2e4 : id === sel ? 1e4 : on ? 5e3 : n.tipo === 'equipe' ? 4e3 : viz.has(id) ? 3e3 : (top.has(id) ? 1e3 : 0) + n.nota + (t === 'decide' ? 30 : 0);
+      cand.push({ x: p.x + dx, y: p.y + dy + (Math.abs(Math.cos(p.a)) < 0.3 ? (Math.sin(p.a) > 0 ? fs * 0.8 : 0) : fs * 0.35), ali, txt: curto(n.tipo === 'equipe' && id !== centro ? n.nome.split(' ')[0] : n.nome, estreito ? 15 : 26), cls: `rot t-${t}${on || id === sel ? ' on' : ''}${viz.has(id) ? ' viz' : ''}`, pr, fs });
     }
   }
   // nomes sem sobreposição: os mais importantes primeiro; quem não cabe espera o zoom (aparece ao aproximar)
   const caixas: [number, number, number, number][] = [], bate = (c: [number, number, number, number]) => caixas.some((o) => c[0] < o[2] && c[2] > o[0] && c[1] < o[3] && c[3] > o[1]);
-  const NOMEV = ['', 'equipe', 'conhecidos e trajetória', 'onde estão hoje'];
+  const NOMEV = centro === ZERO ? ['', 'equipe', 'conhecidos e trajetória', 'onde estão hoje'] : ['', '1ª ligação', '2ª ligação', '3ª ligação'];
   const anelRot: string[] = [];
   const pontos = [...pos].filter(([id]) => mostra(r.nos.get(id)!)).map(([, p]) => p);
   const NOMEA: Partial<Record<Tipo, string>> = Object.fromEntries(LEGENDA);
@@ -279,7 +291,7 @@ function desenharMv() {
     rots += `<text x="${c.x.toFixed(1)}" y="${c.y.toFixed(1)}" text-anchor="${c.ali}" class="${c.cls}">${esc(c.txt)}</text>`;
   }
   RAIOS.forEach((rr, g) => {
-    if (!g || g === 1 || !rr) return; const txt = `${NOMEV[g] || g + 'ª volta'} · ${fmt((m.voltas[g] || []).length)}`.toUpperCase(), fs = 11 * K, w = txt.length * fs * 0.72;
+    if (!g || (g === 1 && centro === ZERO) || !rr) return; const txt = `${NOMEV[g] || g + 'ª volta'} · ${fmt((m.voltas[g] || []).length)}`.toUpperCase(), fs = 11 * K, w = txt.length * fs * 0.72;
     // o nome do anel vai para o trecho do anel onde não há ponto nem nome
     let melhor: [number, number, [number, number, number, number]] | null = null;
     for (const gr of [-90, -62, -118, -38, -142, 90, 62, 118, 180, 0]) {
@@ -293,6 +305,7 @@ function desenharMv() {
     + (RFORA ? `<circle r="${RFORA}" class="anel fora"/>` : '');
   svg().classList.toggle('foco', !!sel); svg().innerHTML = `${ICONES}<g>${aneis}</g><g>${fios}</g><g filter="url(#brilho)">${acesos}</g><g>${pts}</g><g>${rots}</g>`;
   legenda();
+  const cc = document.getElementById('centroChip'); if (cc) { cc.hidden = centro === ZERO; if (centro !== ZERO) cc.innerHTML = `<span>Centro: <b>${esc(curto(no(centro).nome, 28))}</b></span><button type="button" class="acao" data-centro="${ZERO}">Voltar à MENTO</button>`; }
   const bf = document.getElementById('btFora'); if (bf) { bf.hidden = !m.fora.length; bf.setAttribute('aria-pressed', String(mostrarFora)); bf.textContent = `${mostrarFora ? 'Esconder' : 'Mostrar'} sem ponte (${fmt(m.fora.length)})`; }
 }
 /** A legenda do mapa: ícone, nome e quantos; cada item liga e desliga o tipo no desenho. */
@@ -311,7 +324,8 @@ function dossie() {
   ${n.quem.length && n.tipo !== 'equipe' ? `<p class="sub">Quem conhece: <b>${esc(quemDe(n))}</b></p>` : ''}
   ${c.length > 1 ? `<span class="lab">Caminho</span><p class="cam">${c.map(chip).join('<em>→</em>')}</p>` : n.tipo !== 'zero' && n.tipo !== 'equipe' ? `<p class="aviso">Sem ponte com a MENTO ainda. Pergunte à equipe quem conhece alguém aqui, ou suba o LinkedIn de quem conhece: a ligação aparece sozinha.</p>` : ''}
   ${n.tipo === 'empresa' ? `<span class="lab">Quem está lá</span>${listaOu('Ninguém mapeado lá ainda. A varredura e o LinkedIn da equipe trazem os nomes.', (R!.adj.get(n.id) || []).map((a) => no(a.b)).filter((x) => x.tipo === 'contato').sort((a, b) => b.nota - a.nota).slice(0, 8))}` : ''}
-  ${n.url && /^https:/.test(n.url) ? `<p><a href="${esc(n.url)}" target="_blank" rel="noopener">Perfil no LinkedIn ↗</a></p>` : ''}${n.fonte && /^https:/.test(n.fonte) && n.fonte !== n.url ? `<p class="sub">Fonte: <a href="${esc(n.fonte)}" target="_blank" rel="noopener">${esc(n.fonte.replace(/^https:\/\/(www\.)?/, '').split('/')[0])} ↗</a></p>` : ''}${n.email ? `<p class="sub">${esc(n.email)}</p>` : ''}${n.tipo === 'contato' || n.tipo === 'empresa' ? `<div class="acoes"><button type="button" class="btn sec" data-funil-rede="${esc(n.id)}">Levar ao funil</button></div>` : ''}`;
+  ${n.url && /^https:/.test(n.url) ? `<p><a href="${esc(n.url)}" target="_blank" rel="noopener">Perfil no LinkedIn ↗</a></p>` : ''}${n.fonte && /^https:/.test(n.fonte) && n.fonte !== n.url ? `<p class="sub">Fonte: <a href="${esc(n.fonte)}" target="_blank" rel="noopener">${esc(n.fonte.replace(/^https:\/\/(www\.)?/, '').split('/')[0])} ↗</a></p>` : ''}${n.email ? `<p class="sub">${esc(n.email)}</p>` : ''}<div class="acoes">${n.id !== centro ? `<button type="button" class="btn sec centro-b" data-centro="${esc(n.id)}"><svg viewBox="-12 -12 24 24" aria-hidden="true"><circle r="3.5"/><circle r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>${n.id === ZERO ? 'Voltar a MENTO ao centro' : 'Tornar o centro do mapa'}</button>` : ''}${n.tipo === 'contato' || n.tipo === 'empresa' ? `<button type="button" class="btn sec" data-funil-rede="${esc(n.id)}">Levar ao funil</button>` : ''}</div>
+  ${centro !== ZERO && n.id !== centro ? (() => { const cc = caminho(mv(), n.id); return cc.length > 1 && cc[0] === centro ? `<span class="lab">A partir de ${esc(curto(no(centro).nome, 30))}</span><p class="cam">${cc.map(chip).join('<em>→</em>')}</p>` : `<p class="sub">Sem ligação com ${esc(no(centro).nome)} no mapa.</p>`; })() : ''}`;
 }
 function escolher(id: string, daArvore = false) { sel = daArvore ? id : sel === id ? '' : id; desenharMv(); dossie(); arv.desenhar(); if (daArvore) arvFoco(id); }
 const arvFoco = (id: string) => { const c = document.querySelector<HTMLElement>(`#rc [data-av="${CSS.escape(id)}"]`); if (!c) return; c.focus({ preventScroll: true }); const vp = $('#rc'), d = $('#dossie'), dir = vp.getBoundingClientRect().right - (d.classList.contains('aberto') && innerWidth > 900 ? d.offsetWidth + 16 : 16), cr = c.getBoundingClientRect(); if (cr.right > dir) vp.scrollBy({ left: cr.right - dir, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
@@ -326,6 +340,18 @@ function trocarModo(m: Modo) {
   $('.rv-so-arvore').hidden = m !== 'arvore'; $('.rv-so-mapa').hidden = m !== 'mapa';
   if (m === 'mapa' && R) { vb = vbInicial(); aplicarVb(); desenharMv(); if (sel) centrar(sel); } else if (R) { arv.desenhar(); if (sel) arv.abrirAte(sel); }
   contarAv();
+}
+/** Transforma um ponto no centro do multiverso: as voltas passam a ser contadas a partir dele, com transição. */
+function tornarCentro(id: string) {
+  if (!R || !R.nos.has(id)) return;
+  const de = new Map([...pos].map(([k, p]) => [k, { x: p.x, y: p.y }]));
+  centro = id; Mc = id === ZERO ? null : multiverso(R, id); sel = id === ZERO ? '' : id;
+  if (modo !== 'mapa') trocarModo('mapa');
+  const reduz = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  tween = reduz || !de.size ? null : { de, t0: performance.now() };
+  layout(); vb = vbInicial(); aplicarVb(); desenharMv(); dossie();
+  const m = mv(), n = no(id);
+  $('#avConta').textContent = id === ZERO ? 'A MENTO voltou ao centro.' : `Centro: ${n.nome} · ${fmt(m.total - m.fora.length)} pontos ligados em ${fmt(m.voltas.length - 1)} voltas · ${fmt(m.fora.length)} sem ligação com ele`;
 }
 function fecharDossie() { const id = sel; sel = ''; desenharMv(); dossie(); arv.desenhar(); if (id && modo === 'arvore') arvFoco(id); }
 document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && sel && (ev.target as Element).closest?.('.rv-area')) { ev.preventDefault(); fecharDossie(); } });
@@ -399,6 +425,7 @@ raiz.addEventListener('click', (ev) => {
   if (b.dataset.leg) { const t = b.dataset.leg as Tipo; if (!ocultos.delete(t)) ocultos.add(t); desenharMv(); arv.desenhar(); contarAv(); return; }
   if (b.dataset.funilRede && R && crm) { const n = R.nos.get(b.dataset.funilRede); if (n) void crm.levarAoFunil({ id: '', nome: n.nome, tipo: n.tipo === 'contato' ? 'pessoa' : n.anunciante ? 'anunciante' : n.agencia ? 'agencia' : n.veiculo ? 'veiculo' : 'anunciante', cargo: n.tipo === 'contato' ? n.sub : '', empresa: n.empresa, fonte: n.fonte }, 'Rede'); return; }
   if (b.dataset.ir) { const fora = !b.closest('#svg') && !b.closest('#dossie'); if (fora) verNaArea(b.dataset.ir); else escolher(b.dataset.ir); return; }
+  if (b.dataset.centro) { tornarCentro(b.dataset.centro); return; }
   if (b.hasAttribute('data-fechar-dossie')) { fecharDossie(); return; }
   if (b.dataset.modo) { trocarModo(b.dataset.modo as Modo); return; }
   if (b.dataset.rolar) { document.getElementById(b.dataset.rolar)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); return; }

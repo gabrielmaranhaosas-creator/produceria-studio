@@ -535,3 +535,13 @@ button.br:hover .br-t i{background:#3ee07c}
 .arco-t.t-anunciante{fill:var(--acc)}.arco-t.t-decide{fill:#ffd84d}.arco-t.t-veiculo{fill:#9cc2ff}.arco-t.t-agencia{fill:#fff}
 .anel-t{fill:#9a9a9a}
 @media (prefers-reduced-motion:reduce){#svg .no,#svg .fio,#svg .rot{transition:none}}
+/* ══ multiverso: qualquer ponto vira o centro ══ */
+.centro-chip{display:inline-flex;align-items:center;gap:8px;padding:0 4px 0 14px;min-height:38px;border:1px solid var(--acc);border-radius:999px;font-size:13px;color:var(--mut)}
+.centro-chip b{color:var(--acc);font-weight:500}
+.centro-chip .acao{min-height:30px;border-color:transparent;background:var(--acc);color:var(--acc-ink)}
+.centro-b svg{width:16px;height:16px;fill:currentColor}
+.centro-b:hover{border-color:var(--acc);color:var(--acc)}
+.no.centro .disc{stroke:var(--acc);stroke-width:3;vector-effect:non-scaling-stroke}
+.rot.on.t-zero{font-size:calc(13px * var(--k,1));fill:var(--acc)}
+#svg .halo{transform-box:fill-box;transform-origin:center}
+.centro-b{border-color:var(--acc)}

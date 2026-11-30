@@ -171,9 +171,10 @@ export function reacao(R: Rede, limites = [10, 30, 24, 30]): Reacao {
 
 /* ───────────── Multiverso: tudo o que as ligações alcançam, sem corte ───────────── */
 export interface Multiverso { voltas: string[][]; pai: Map<string, { id: string; rotulo: string }>; total: number; /** pontos sem caminho até a MENTO, do mais forte ao mais fraco */ fora: string[] }
-export function multiverso(R: Rede): Multiverso {
-  const visto = new Set([ZERO]), pai = new Map<string, { id: string; rotulo: string }>(), voltas: string[][] = [[ZERO]];
-  for (let fila = [ZERO]; fila.length;) {
+/** As voltas a partir de um centro (a MENTO, ou qualquer ponto que vire o centro do mapa). */
+export function multiverso(R: Rede, raiz: string = ZERO): Multiverso {
+  const visto = new Set([raiz]), pai = new Map<string, { id: string; rotulo: string }>(), voltas: string[][] = [[raiz]];
+  for (let fila = [raiz]; fila.length;) {
     const prox: string[] = [];
     for (const id of fila) for (const a of R.adj.get(id) || []) {
       if (visto.has(a.b)) continue;

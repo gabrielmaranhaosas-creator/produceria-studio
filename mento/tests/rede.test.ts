@@ -78,5 +78,10 @@ describe('Rede pública da MENTO (pesquisa na web aberta)', () => {
     expect(mobil.fatos).toContain('Anuncia na Band (onde Pet já trabalhou)');
     expect(R.nos.get('e:band')!.veiculo).toBe(true);
     expect(csvRadar(R, M)).toContain('meioemensagem.com.br');
+    // qualquer ponto vira o centro: as voltas passam a contar a partir dele, e a MENTO aparece pelo caminho de volta
+    const Mb = multiverso(R, 'e:band');
+    expect(Mb.voltas[0]).toEqual(['e:band']);
+    expect(Mb.voltas[1]).toEqual(expect.arrayContaining([rog.id, 'm:1']));
+    expect(caminho(Mb, ZERO).map((id) => R.nos.get(id)!.nome)).toEqual(['Band', 'Pet Fernandes', 'MENTO']);
   });
 });
