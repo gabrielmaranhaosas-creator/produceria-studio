@@ -5,7 +5,8 @@ import { ZERO, caminho, type Rede, type Multiverso, type No } from './rede';
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const curto = (s = '', n = 34) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
-const COL = 296, CARD_W = 248, CARD_H = 56, ROW = 68, PAD = 20, LIM0 = 6;
+let COL = 280, CARD_W = 240, COMP = false;
+const CARD_H = 56, ROW = 68, PAD = 20, LIM0 = 6;
 
 export type TipoVisual = 'zero' | 'equipe' | 'anunciante' | 'agencia' | 'veiculo' | 'decide' | 'pessoa' | 'empresa';
 export const tipoVisual = (n: No): TipoVisual => n.tipo === 'zero' ? 'zero' : n.tipo === 'equipe' ? 'equipe' : n.tipo === 'contato' ? (n.nivel === 'decide' ? 'decide' : 'pessoa') : n.anunciante ? 'anunciante' : n.agencia ? 'agencia' : n.veiculo ? 'veiculo' : 'empresa';
@@ -16,14 +17,15 @@ interface Lin { id: string; nivel: number; y: number; pai?: string; mais?: { pai
 
 export interface Arvore { desenhar(): void; abrirAte(id: string): void; melhores(): void; recolher(): void }
 
-export function montarArvore(el: HTMLElement, fonte: () => { R: Rede; M: Multiverso } | null, o: { aoEscolher(id: string): void; sel(): string; icones: string; ocultos?(): Set<string> }): Arvore {
+export function montarArvore(el: HTMLElement, fonte: () => { R: Rede; M: Multiverso } | null, o: { aoEscolher(id: string): void; sel(): string; icones: string; ocultos?(): Set<string>; filtro?(n: No): boolean }): Arvore {
   const abertos = new Set<string>([ZERO]), limite = new Map<string, number>();
   let foco = ZERO, equipeAberta = false, centrado = false;
 
   const filhos = (R: Rede, M: Multiverso, id: string) => {
     const L: string[] = []; for (const [x, p] of M.pai) if (p.id === id) L.push(x);
     const oc = o.ocultos?.() || new Set<string>();
-    return L.filter((x) => !oc.has(tipoVisual(R.nos.get(x)!))).sort((a, b) => R.nos.get(b)!.nota - R.nos.get(a)!.nota || R.nos.get(a)!.nome.localeCompare(R.nos.get(b)!.nome, 'pt-BR'));
+    const passa = (x: string, d = 0): boolean => { const n = R.nos.get(x)!; if (oc.has(tipoVisual(n))) return false; if (!o.filtro || o.filtro(n)) return true; if (d > 4) return false; for (const [y, p] of M.pai) if (p.id === x && passa(y, d + 1)) return true; return false; };
+    return L.filter((x) => passa(x)).sort((a, b) => R.nos.get(b)!.nota - R.nos.get(a)!.nota || R.nos.get(a)!.nome.localeCompare(R.nos.get(b)!.nome, 'pt-BR'));
   };
 
   /** As linhas visíveis, em ordem, com o nível e a posição vertical (o pai fica no meio dos filhos). */
@@ -35,7 +37,7 @@ export function montarArvore(el: HTMLElement, fonte: () => { R: Rede; M: Multive
       if (!fs.length) { me.y = linha++ * ROW; return me.y; }
       const lim = limite.get(id) || LIM0, ys = fs.slice(0, lim).map((f) => visita(f, nivel + 1, id));
       if (fs.length > lim) { out.push({ id: id + '::mais', nivel: nivel + 1, y: linha++ * ROW, pai: id, mais: { pai: id, resto: fs.length - lim } }); }
-      me.y = (ys[0] + ys[ys.length - 1]) / 2; return me.y;
+      me.y = COMP ? ys[0] : (ys[0] + ys[ys.length - 1]) / 2; return me.y;
     };
     visita(ZERO, 0); return out;
   }
@@ -43,9 +45,10 @@ export function montarArvore(el: HTMLElement, fonte: () => { R: Rede; M: Multive
   function desenhar() {
     const d = fonte(); if (!d) { el.innerHTML = '<p class="nota">A rede ainda está carregando.</p>'; return; }
     const { R, M } = d;
-    if (!equipeAberta) { for (const id of M.voltas[1] || []) abertos.add(id); equipeAberta = true; }
+    const comp = el.clientWidth > 0 && el.clientWidth < 600; COMP = comp; COL = comp ? 222 : 280; CARD_W = comp ? 196 : 240;
+    if (!equipeAberta) { for (const id of M.voltas[1] || []) { abertos.add(id); for (const c of filhos(R, M, id).slice(0, 2)) abertos.add(c); } equipeAberta = true; }
     const L = linhas(R, M), sel = o.sel(), aceso = new Set(sel ? caminho(M, sel) : []);
-    const prof = Math.max(...L.map((l) => l.nivel)), W = PAD * 2 + prof * COL + CARD_W + 40, H = PAD * 2 + Math.max(...L.map((l) => l.y)) + CARD_H;
+    const prof = Math.max(...L.map((l) => l.nivel)), W = PAD * 2 + prof * COL + CARD_W + (COMP ? 40 : 400), H = PAD * 2 + Math.max(...L.map((l) => l.y)) + CARD_H;
     const pos = new Map(L.map((l) => [l.id, { x: PAD + l.nivel * COL, y: PAD + l.y }]));
     let fios = '', cards = '', mais = '';
     for (const l of L) {
@@ -59,15 +62,16 @@ export function montarArvore(el: HTMLElement, fonte: () => { R: Rede; M: Multive
       const p = pos.get(l.id)!;
       if (l.mais) { mais += `<button type="button" class="av-mais" style="left:${p.x}px;top:${p.y + 8}px" data-av-mais="${esc(l.mais.pai)}">+ ver mais ${l.mais.resto}</button>`; continue; }
       const n = R.nos.get(l.id)!, t = tipoVisual(n), fs = filhos(R, M, l.id).length, aberto = abertos.has(l.id), on = aceso.has(l.id);
-      const pai = l.pai && M.pai.get(l.id)?.rotulo;
+      const r0 = l.pai && M.pai.get(l.id)?.rotulo, pai = r0 && !/^passou por:?\s*$/i.test(r0) ? r0.replace(/^passou por:\s*/i, `${ROTULO[t]} · `) : '';
       const posI = visiveis.indexOf(l) + 1;
-      cards += `<div class="av-c t-${t}${on ? ' on' : ''}${l.id === sel ? ' sel' : ''}" style="left:${p.x}px;top:${p.y}px" role="treeitem" aria-level="${l.nivel + 1}" aria-posinset="${posI}" aria-setsize="${visiveis.length}"${fs ? ` aria-expanded="${aberto}"` : ''} aria-selected="${l.id === sel}" tabindex="${l.id === foco ? 0 : -1}" data-av="${esc(l.id)}" aria-label="${esc(n.nome)}, ${ROTULO[t]}${n.nota && n.tipo !== 'zero' && n.tipo !== 'equipe' ? ', nota ' + n.nota : ''}${fs ? `, ${fs} ligações` : ''}">
+      cards += `<div class="av-c t-${t}${on ? ' on' : ''}${l.id === sel ? ' sel' : ''}" style="left:${p.x}px;top:${p.y}px;width:${CARD_W}px" role="treeitem" aria-level="${l.nivel + 1}" aria-posinset="${posI}" aria-setsize="${visiveis.length}"${fs ? ` aria-expanded="${aberto}"` : ''} aria-selected="${l.id === sel}" tabindex="${l.id === foco ? 0 : -1}" data-av="${esc(l.id)}" aria-label="${esc(n.nome)}, ${ROTULO[t]}${n.nota && n.tipo !== 'zero' && n.tipo !== 'equipe' ? ', nota ' + n.nota : ''}${fs ? `, ${fs} ligações` : ''}">
   <span class="av-i" aria-hidden="true">${t === 'zero' ? '<b>M</b>' : `<svg viewBox="-12 -12 24 24"><use href="#${ICONE[t]}" x="-12" y="-12" width="24" height="24"/></svg>`}${t === 'decide' ? '<i class="av-selo">★</i>' : ''}</span>
   <span class="av-t"><b>${esc(curto(n.nome))}</b><small>${esc(curto(n.tipo === 'contato' ? [n.sub, n.empresa].filter(Boolean).join(' · ') : pai && l.nivel > 1 ? pai : ROTULO[t], 40))}</small></span>
   ${n.tipo !== 'zero' && n.tipo !== 'equipe' ? `<span class="av-n" title="Nota de oportunidade">${n.nota}</span>` : ''}
   ${fs ? `<button type="button" class="av-x" data-av-x="${esc(l.id)}" tabindex="-1" aria-hidden="true">${aberto ? '−' : fs}</button>` : ''}</div>`;
     }
     el.innerHTML = `<div class="av-palco" style="width:${W}px;height:${H}px"><svg class="av-svg" width="${W}" height="${H}" aria-hidden="true">${o.icones}${fios}</svg><div role="tree" aria-label="Reação em cadeia da MENTO" class="av-arvore">${cards}</div><div class="av-arvore av-extra">${mais}</div></div>`;
+    if (!el.querySelector('[role=treeitem][tabindex="0"]')) { const f = el.querySelector<HTMLElement>('[role=treeitem]'); if (f) { f.tabIndex = 0; foco = f.dataset.av!; } }
     if (!centrado && el.clientHeight) { centrado = true; const r = pos.get(ZERO)!; el.scrollTop = Math.max(0, r.y - el.clientHeight / 2 + CARD_H / 2); }
   }
 
@@ -85,8 +89,14 @@ export function montarArvore(el: HTMLElement, fonte: () => { R: Rede; M: Multive
     desenhar();
   }
   function recolher() { abertos.clear(); abertos.add(ZERO); equipeAberta = false; centrado = false; limite.clear(); el.scrollLeft = 0; desenhar(); }
-  function alternar(id: string) { if (abertos.has(id)) abertos.delete(id); else abertos.add(id); foco = id; desenhar(); focar(id); }
+  function alternar(id: string) {
+    const abriu = !abertos.has(id); if (abriu) abertos.add(id); else abertos.delete(id); foco = id; desenhar(); focar(id);
+    // ao abrir, traz o galho novo para a vista (sem perder o cartão de origem)
+    if (abriu) { const d = fonte(), f = d && filhos(d.R, d.M, id)[0], c = f && el.querySelector<HTMLElement>(`[data-av="${CSS.escape(f)}"]`); if (c) c.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
+  }
 
+  // muda de compacto (celular) para largo e vice-versa: redesenha
+  let largura = 0; new ResizeObserver(() => { const w = el.clientWidth; if (!w || (w < 600) === (largura < 600) && largura) { largura = w || largura; return; } largura = w; centrado = false; desenhar(); }).observe(el);
   el.addEventListener('click', (ev) => {
     const t = ev.target as Element;
     const m = t.closest<HTMLElement>('[data-av-mais]'); if (m) { const p = m.dataset.avMais!; limite.set(p, (limite.get(p) || LIM0) + 6); desenhar(); return; }

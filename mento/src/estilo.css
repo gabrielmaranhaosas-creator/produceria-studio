@@ -391,7 +391,7 @@ button.br:hover .br-t i{background:#3ee07c}
 .av-fio.mais{stroke-dasharray:3 4}
 .av-fio.on{stroke:var(--acc);stroke-width:2.5;filter:drop-shadow(0 0 4px rgba(11,207,85,.6))}
 .av-arvore{position:absolute;inset:0}.av-extra{pointer-events:none}.av-extra>*{pointer-events:auto}
-.av-c{position:absolute;width:248px;height:56px;display:flex;align-items:center;gap:10px;padding:0 10px 0 8px;background:var(--bg2);border:1px solid var(--lin2);border-radius:10px;cursor:pointer;transition:border-color .15s,background .15s,transform .15s}
+.av-c{position:absolute;width:240px;height:56px;display:flex;align-items:center;gap:10px;padding:0 10px 0 8px;background:var(--bg2);border:1px solid var(--lin2);border-radius:10px;cursor:pointer;transition:border-color .15s,background .15s,transform .15s}
 .av-c:hover{border-color:var(--mut);background:#141414}
 .av-c:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .av-c.on{border-color:var(--acc);background:#0b1a10}
@@ -422,3 +422,103 @@ button.br:hover .br-t i{background:#3ee07c}
 .av-c.t-decide .av-n{color:#ffd84d}
 @media (max-width:860px){.av-grade{grid-template-columns:1fr}.av-info{border-left:0;border-top:1px solid var(--lin);max-height:none}}
 @media (prefers-reduced-motion:reduce){.av-c{transition:none}}
+/* ══ Rede · diagramação: cabeçalho, KPIs compactos, um espaço de explorar (árvore | mapa) com dossiê fixo, radar em grade ══ */
+.rv{gap:clamp(28px,4vw,48px)}
+.rv-topo{display:grid;gap:12px;padding-bottom:4px}
+.eyebrow{font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--acc)}
+.rv-topo .t{font-size:clamp(44px,6vw,80px)}
+.rv-topo .lead{font-size:16px}
+.rv-anc{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.rv-anc button{background:none;border:1px solid var(--lin2);border-radius:999px;color:var(--mut);padding:8px 14px;min-height:36px;font-size:13px;cursor:pointer}
+.rv-anc button:hover{color:var(--ink);border-color:var(--ink)}
+.rv-k{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}
+.rv-k li{padding:16px 18px}
+.rv-k b{font-size:clamp(34px,3.4vw,46px)}
+.rv-k li.vazio b{color:var(--fra)}
+.rv-k small a{color:var(--acc);text-decoration:none}
+.rv-k small a:hover{text-decoration:underline}
+.t.t2{font-size:clamp(28px,3vw,40px)}
+.rv #res{display:flex;flex-direction:column;gap:clamp(40px,5vw,64px)}
+/* barra de ferramentas única */
+.rv-barra{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px;border:1px solid var(--lin);border-bottom:0;border-radius:14px 14px 0 0;background:var(--bg2)}
+.rv-barra input{background:var(--bg);border:1px solid var(--lin2);border-radius:999px;padding:9px 16px;min-height:40px;flex:1 1 220px;max-width:340px}
+.rv-barra input:focus-visible{border-color:var(--acc)}
+.rv-barra .seg{align-self:center}
+.rv-barra .seg button{min-height:38px}
+.rv-modo button{font-weight:500}
+.rv-so-arvore,.rv-so-mapa{display:inline-flex;gap:8px;margin-left:auto;flex-wrap:wrap}
+.rv-barra .acao{min-height:38px;padding:0 14px}
+.rv-leg{position:static;max-width:none;padding:10px 12px;border:1px solid var(--lin);border-top:1px solid var(--lin);border-bottom:0;background:var(--bg2)}
+.rv-leg .lg-i svg{width:22px;height:22px;display:block}
+/* palco + dossiê */
+.rv-area{display:grid;grid-template-columns:minmax(0,1fr) 360px;border:1px solid var(--lin);border-radius:0 0 14px 14px;overflow:hidden;height:min(76vh,800px);min-height:520px}
+.rv-palco{position:relative;min-width:0;min-height:0;display:flex;flex-direction:column;background:radial-gradient(120% 80% at 0% 50%,rgba(11,207,85,.06),transparent 60%),var(--bg)}
+.rv-palco>.av-vp{flex:1;max-height:none;min-height:0}
+.rv-palco>.palco{flex:1;min-height:0}
+.rv-palco>.palco svg{min-height:0;height:100%}
+.rv-dica{margin:0;padding:8px 14px;font-size:12px;color:var(--fra);border-top:1px solid var(--lin);background:var(--bg)}
+.rv-area>.dossie{max-height:none;height:100%;border-left:1px solid var(--lin);background:var(--bg2)}
+/* em comum vazio */
+.vazio-c{border:1px dashed var(--lin2);border-radius:14px;padding:18px 20px;color:var(--mut);max-width:70ch}
+.vazio-c a{color:var(--acc)}
+/* radar em grade de cartões */
+.rd{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:12px}
+.rd-i{display:grid;grid-template-columns:52px minmax(0,1fr);gap:12px;padding:16px;border:1px solid var(--lin);border-radius:14px;background:var(--bg2);transition:border-color .15s}
+.rd-i:hover{border-color:var(--lin2)}
+.rd-i .f{font:500 34px/1 var(--fd);color:var(--acc);font-variant-numeric:tabular-nums}
+.rd-i.t-decide .f{color:#ffd84d}
+.rd-c{display:flex;flex-direction:column;gap:4px;min-width:0}
+.rd-t{display:inline-flex;align-items:center;gap:6px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--mut)}
+.rd-t svg{width:14px;height:14px;fill:currentColor}
+.rd-i.t-decide .rd-t{color:#ffd84d}.rd-i.t-anunciante .rd-t{color:var(--acc)}.rd-i.t-veiculo .rd-t{color:#9cc2ff}
+.rd-c .nm{background:none;border:0;padding:0;font-weight:500;font-size:17px;line-height:1.25;cursor:pointer;text-align:left;color:var(--ink)}
+.rd-c .nm:hover{color:var(--acc)}
+.rd-c .k{font-size:13px;color:var(--mut)}
+.rd-via{font-size:13px;color:var(--mut);margin-top:4px}
+.rd-via b{color:var(--acc);font-weight:500}
+.rd-via.sem{color:var(--fra);font-style:italic}
+.rd-c .nota{font-size:12px}
+.rd-a{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.rd-a .acao{min-height:34px}
+@media (max-width:900px){
+ .rv-area{grid-template-columns:1fr;height:auto;min-height:0}
+ .rv-palco{height:70vh;min-height:440px}
+ .rv-area>.dossie{border-left:0;border-top:1px solid var(--lin);height:auto}
+ .rv-so-arvore,.rv-so-mapa{margin-left:0}
+ .rv-barra input{max-width:none}
+}
+.rd-c .k{text-transform:none;letter-spacing:0;margin:0}
+.rd-a{margin-top:auto;padding-top:8px}
+/* espaço de explorar: barra, legenda e palco colados num bloco só */
+.rv-exp{gap:0}
+.rv-exp>.t{margin-bottom:18px}
+.rv-exp>.dobra-acoes{margin-bottom:12px}
+.rv [id^=rv],.rv-area{scroll-margin-top:96px}
+.rv-leg{border-radius:0}
+/* celular: topo compacto (logo, busca e ajuda numa linha; seções roláveis na outra) */
+@media (max-width:640px){
+ .topo{gap:8px 10px;padding-bottom:8px;padding-top:6px}
+ .topo .lg svg,.topo .lg{height:26px;width:auto}
+ .topo .nav{order:3;margin:0 -4px}
+ .topo .nav a{padding:9px 12px;font-size:13px}
+ .topo .modo{display:none}
+ .topo .busca-g{margin-left:auto}
+ .rv [id^=rv],.rv-area{scroll-margin-top:110px}
+ .rv-barra{padding:10px}
+ .rv-barra input{flex-basis:100%}
+ .rv-palco{height:64vh}
+}
+/* dossiê em gaveta: o palco usa a largura toda; a gaveta entra pela direita só quando há um ponto escolhido */
+.rv-area{grid-template-columns:minmax(0,1fr);position:relative}
+.rv-area>.dossie{position:absolute;top:0;right:0;bottom:0;width:min(380px,92%);height:auto;z-index:3;transform:translateX(102%);visibility:hidden;transition:transform .25s ease,visibility 0s .25s;box-shadow:-24px 0 48px rgba(0,0,0,.6);padding-top:22px}
+.rv-area>.dossie.aberto{transform:none;visibility:visible;transition:transform .25s ease}
+.dz-x{position:absolute;top:10px;right:10px;width:40px;height:40px;border-radius:50%;border:1px solid var(--lin2);background:var(--bg);color:var(--ink);font-size:22px;line-height:1;cursor:pointer}
+.dz-x:hover{border-color:var(--ink)}
+.rv-area>.dossie h3{padding-right:44px}
+@media (max-width:900px){
+ .rv-area>.dossie{position:static;width:auto;transform:none;box-shadow:none;display:none;visibility:visible}
+ .rv-area>.dossie.aberto{display:flex}
+}
+@media (prefers-reduced-motion:reduce){.rv-area>.dossie{transition:none}}
+@media (min-width:901px){.rv-area:has(.dossie.aberto) .av-vp{scroll-padding-right:390px}}
+.nav a{white-space:nowrap}

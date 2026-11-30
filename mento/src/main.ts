@@ -33,20 +33,34 @@ raiz.innerHTML = `<div class="mt app" id="conteudo">
 <header class="topo"><a href="#painel" class="lg" aria-label="MENTO · Painel">${LOGO}</a><nav class="nav" id="nav" aria-label="Seções">${VISTAS.map(([k, t]) => `<a href="#${k}" data-v="${k}"${k === 'funil' ? ' id="navFn"' : ''}>${t}</a>`).join('')}</nav><span class="modo" id="modo"></span></header>
 <p class="msg aviso-topo" id="crmMsg" role="status" hidden></p>
 ${HTML_CRM(EQUIPE_PUBLICA.map((p) => p.nome.split(' ')[0]))}
-<section class="vista" data-vista="rede" aria-labelledby="t2" hidden>
- <p class="lead">A reação em cadeia: <b>MENTO → equipe → quem cada um conhece e por onde passou → quem decide lá → quem anuncia</b>. Alimentada pelo Big Data e pelos arquivos de LinkedIn da equipe.</p>
+<section class="vista rv" data-vista="rede" aria-labelledby="t2" hidden>
+ <header class="rv-topo"><span class="eyebrow">Rede · ponto zero MENTO</span><h2 class="t" id="t2">A rede</h2>
+  <p class="lead"><b>MENTO → equipe → onde cada um passou e quem conhece → quem decide lá → quem anuncia.</b> Alimentada pelo Big Data e pelos arquivos de LinkedIn da equipe.</p>
+  <nav class="rv-anc" aria-label="Nesta página"><button type="button" data-rolar="rvExp">Explorar</button><button type="button" data-rolar="rvRad">Radar</button><button type="button" data-rolar="rvCom">Em comum</button></nav></header>
+ <ul class="kpis rv-k" id="kpis" aria-label="O tamanho da rede"></ul>
  <div id="res">
- <section class="passo" aria-labelledby="t2"><h2 class="t" id="t2">O tamanho da rede</h2><ul class="kpis" id="kpis"></ul></section>
- <section class="passo" aria-labelledby="t3"><h2 class="t" id="t3">Em comum</h2><p class="nota">Quem as duas pessoas conhecem e as empresas onde as duas têm gente: a conversa pode vir de qualquer uma, e a outra reforça.</p><div class="dois" id="comum"></div></section>
- <section class="passo" aria-labelledby="t4"><h2 class="t" id="t4">Reação em cadeia</h2><p class="nota">Da MENTO para fora, galho por galho, em tamanho de leitura. Clique num cartão para ver o dossiê e acender o caminho; clique no número para abrir o galho. Setas do teclado andam pela árvore, Enter abre o dossiê, espaço abre e fecha.</p>
-  <div class="av-ferr"><button type="button" class="btn sec" data-av-melhores>Abrir os melhores caminhos</button><button type="button" class="btn sec" data-av-recolher>Recolher tudo</button><span class="nota" id="avConta"></span></div>
-  <div class="av-grade"><div class="av-vp" id="rc" tabindex="-1"></div><aside class="dossie av-info" id="avInfo" aria-live="polite"></aside></div></section>
- <section class="passo" aria-labelledby="t5"><h2 class="t" id="t5">Multiverso</h2><p class="nota">A rede inteira. Clique num ponto para acender o caminho até a MENTO; role para aproximar; arraste para andar.</p>
-  <div class="mv"><div class="palco"><div class="ferr"><input type="search" id="q" placeholder="Buscar pessoa ou empresa" autocomplete="off"><div class="seg" role="group" aria-label="Mostrar"><button type="button" data-f="tudo" aria-pressed="true">Tudo</button><button type="button" data-f="decide" aria-pressed="false">Só quem decide</button><button type="button" data-f="comum" aria-pressed="false">Em comum</button></div><button type="button" class="acao" id="btFora" aria-pressed="false" hidden>Mostrar sem ponte</button></div><svg id="svg" viewBox="-560 -560 1120 1120" role="group" aria-label="Multiverso da MENTO"></svg><div class="leg" id="leg" role="group" aria-label="Legenda e filtro do mapa"></div><div class="zoom"><button type="button" data-z="1.4" aria-label="Aproximar">+</button><button type="button" data-z="0.7" aria-label="Afastar">−</button><button type="button" data-z="0" aria-label="Ver tudo">⌂</button></div></div><aside class="dossie" id="dossie" aria-live="polite"></aside></div>
-  <div class="acoes"><button type="button" class="btn sec" data-svg>Baixar o mapa (SVG)</button></div></section>
- <section class="passo" aria-labelledby="t6"><h2 class="t" id="t6">Radar · por onde começar</h2>
+ <section class="passo rv-exp" id="rvExp" aria-labelledby="t4"><h2 class="t t2" id="t4">Explorar</h2>
+  <div class="rv-barra">
+   <div class="seg rv-modo" role="group" aria-label="Modo de ver a rede"><button type="button" data-modo="arvore" aria-pressed="true">Reação em cadeia</button><button type="button" data-modo="mapa" aria-pressed="false">Multiverso</button></div>
+   <input type="search" id="q" placeholder="Buscar pessoa ou empresa" autocomplete="off" aria-label="Buscar pessoa ou empresa na rede">
+   <div class="seg" role="group" aria-label="Mostrar"><button type="button" data-f="tudo" aria-pressed="true">Tudo</button><button type="button" data-f="decide" aria-pressed="false">Quem decide</button><button type="button" data-f="comum" aria-pressed="false">Em comum</button></div>
+   <span class="rv-so-arvore"><button type="button" class="acao" data-av-melhores>Abrir melhores caminhos</button><button type="button" class="acao" data-av-recolher>Recolher</button></span>
+   <span class="rv-so-mapa" hidden><button type="button" class="acao" id="btFora" aria-pressed="false" hidden>Mostrar sem ponte</button><button type="button" class="acao" data-svg>Baixar SVG</button></span>
+  </div>
+  <div class="leg rv-leg" id="leg" role="group" aria-label="Legenda e filtro por tipo"></div>
+  <div class="rv-area">
+   <div class="rv-palco">
+    <div class="av-vp" id="rc" tabindex="-1"></div>
+    <div class="palco" id="mapa" hidden><svg id="svg" viewBox="-560 -560 1120 1120" role="group" aria-label="Multiverso da MENTO"></svg><div class="zoom"><button type="button" data-z="1.4" aria-label="Aproximar">+</button><button type="button" data-z="0.7" aria-label="Afastar">−</button><button type="button" data-z="0" aria-label="Ver tudo">⌂</button></div></div>
+    <p class="rv-dica" id="avConta" aria-live="polite"></p>
+   </div>
+   <aside class="dossie" id="dossie" aria-live="polite" aria-label="Dossiê"></aside>
+  </div></section>
+ <section class="passo" id="rvRad" aria-labelledby="t6"><h2 class="t t2" id="t6">Radar · por onde começar</h2>
+  <p class="nota">Os pontos mais fortes da rede, com a ponte de quem leva até lá. A nota soma quem decide, quem é conhecido pelas duas pessoas, quantos conhecidos há na mesma empresa e onde a equipe já trabalhou.</p>
   <div class="seg" id="rf" role="group" aria-label="Filtrar o radar"><button type="button" data-r="tudo" aria-pressed="true">Tudo</button><button type="button" data-r="contato" aria-pressed="false">Pessoas</button><button type="button" data-r="empresa" aria-pressed="false">Empresas</button><button type="button" data-r="decide" aria-pressed="false">Quem decide</button><button type="button" data-r="comum" aria-pressed="false">Em comum</button></div>
-  <ol class="radar" id="radar"></ol><div class="acoes"><button type="button" class="lnk" id="mais" hidden>Mostrar mais</button><button type="button" class="btn" data-csv>Baixar o radar (planilha)</button></div></section>
+  <ol class="rd" id="radar"></ol><div class="acoes"><button type="button" class="btn sec" id="mais" hidden>Mostrar mais</button><button type="button" class="btn" data-csv>Baixar o radar (planilha)</button></div></section>
+ <section class="passo" id="rvCom" aria-labelledby="t3"><h2 class="t t2" id="t3">Em comum</h2><p class="nota">Quem as duas pessoas conhecem e as empresas onde as duas têm gente: a conversa pode vir de qualquer uma, e a outra reforça.</p><div id="comum"></div></section>
 </div>
 </section>
 <section class="vista" data-vista="equipe" aria-labelledby="t1" hidden>
@@ -116,12 +130,13 @@ const quemDe = (n: No) => n.quem.map((id) => no(id).nome.split(' ')[0]).join(' e
 function resultado() {
   const r = R!, todos = [...r.nos.values()], cont = todos.filter((n) => n.tipo === 'contato'), emp = todos.filter((n) => n.tipo === 'empresa');
   const soma = r.equipe.reduce((t, p) => t + p.conexoes.length, 0), comum = emComum(r);
-  $('#kpis').innerHTML = [[soma, 'conexões somadas', `${fmt(cont.length)} pessoas únicas fora da MENTO`], [comum.length, 'em comum', 'conhecidas pelas duas pessoas'], [emp.length, 'empresas', `${fmt(emp.filter((e) => !e.agencia).length)} sem contar agências`], [cont.filter((c) => c.nivel === 'decide').length, 'decidem', 'cargos que contratam agência e mídia'], [M!.voltas.length - 1, 'voltas', 'da MENTO até o ponto mais distante'], [M!.fora.length, 'sem ponte ainda', 'no Big Data, esperando uma ligação']]
-    .map(([v, t, d], i) => `<li${i ? '' : ' class="on"'}><b>${fmt(Number(v))}</b><span>${esc(t)}</span><small>${esc(d)}</small></li>`).join('');
+  const fora = M!.fora.length, ligados = r.nos.size - fora - 1 - r.equipe.length;
+  const K: [string, string, string, string?][] = [[fmt(ligados), 'na rede', 'pessoas e empresas com ponte até a MENTO'], [fmt(cont.filter((c) => c.nivel === 'decide').length), 'decidem', 'cargos que contratam agência e mídia'], [fmt(emp.length), 'empresas', `${fmt(emp.filter((e) => e.anunciante).length)} anunciantes · ${fmt(emp.filter((e) => e.agencia).length)} agências`], [fmt(M!.voltas.length - 1), 'voltas', 'da MENTO ao ponto mais distante'], [fmt(fora), 'sem ponte ainda', 'no Big Data, esperando uma ligação']];
+  K.push(soma ? [fmt(soma), 'conexões', `${fmt(comum.length)} em comum entre a equipe`] : ['—', 'conexões', 'Suba o LinkedIn da equipe para somar', 'equipe']);
+  $('#kpis').innerHTML = K.map(([v, t, d, ir], i) => `<li${i ? '' : ' class="on"'}${ir ? ' class="vazio"' : ''}><b>${v}</b><span>${esc(t)}</span><small>${ir ? `<a href="#${ir}">${esc(d)} →</a>` : esc(d)}</small></li>`).join('');
   const empC = emp.filter((e) => e.quem.length > 1).sort((a, b) => b.nota - a.nota);
-  $('#comum').innerHTML = `<div><h3 class="st">Pessoas <span class="n">${fmt(comum.length)}</span></h3>${lista(comum.slice(0, 12))}</div><div><h3 class="st">Empresas <span class="n">${fmt(empC.length)}</span></h3>${lista(empC.slice(0, 12))}</div>`;
-  arv.desenhar(); contarAv();
-  desenharMv(); dossie(); desenharRadar();
+  $('#comum').innerHTML = !comum.length && !empC.length ? `<p class="vazio-c">Nada em comum ainda: isso aparece quando o LinkedIn de duas pessoas da equipe estiver carregado. <a href="#equipe">Carregar na Equipe →</a></p>` : `<div class="dois"><div><h3 class="st">Pessoas <span class="n">${fmt(comum.length)}</span></h3>${lista(comum.slice(0, 12))}</div><div><h3 class="st">Empresas <span class="n">${fmt(empC.length)}</span></h3>${lista(empC.slice(0, 12))}</div></div>`;
+  desenharMv(); dossie(); desenharRadar(); trocarModo(modo);
 }
 const lista = (L: No[]) => L.length ? `<ul class="li">${L.map((n) => `<li><button type="button" data-ir="${esc(n.id)}"><b>${esc(n.nome)}</b><span>${esc(curto(n.tipo === 'contato' ? [n.sub, n.empresa].filter(Boolean).join(' · ') : n.fatos[0] || '', 70))}</span></button><em>${n.nota}</em></li>`).join('')}</ul>` : '<p class="nota">Nada em comum ainda.</p>';
 
@@ -241,9 +256,9 @@ function legenda() {
   el.innerHTML = LEGENDA.filter(([t]) => conta.get(t)).map(([t, rot]) => `<button type="button" class="lg-i t-${t}" data-leg="${t}" aria-pressed="${!ocultos.has(t)}" title="Mostrar ou esconder: ${rot}"><svg viewBox="-12 -12 24 24" aria-hidden="true"><circle r="11.5" class="disc"/>${ICONE[t] ? `<use href="#${ICONE[t]}" x="-7.5" y="-7.5" width="15" height="15" class="ic"/>` : ''}</svg><span>${rot}</span><b>${fmt(conta.get(t) || 0)}</b></button>`).join('');
 }
 function dossie() {
-  const el = { set innerHTML(h: string) { $('#dossie').innerHTML = h; $('#avInfo').innerHTML = h; } }; if (!sel || !R) { el.innerHTML = `<span class="lab">Dossiê</span><p class="nota">Clique num ponto do mapa, do radar ou da reação para ver quem é, por que importa e o caminho até a MENTO.</p>`; return; }
+  const el = $('#dossie'); el.classList.toggle('aberto', !!(sel && R)); if (!sel || !R) { el.innerHTML = `<span class="lab">Dossiê</span><p class="nota">Escolha um cartão da reação, um ponto do mapa ou um nome do radar para ver quem é, por que importa e a ponte até a MENTO.</p>`; return; }
   const n = no(sel), c = caminho(M!, sel);
-  el.innerHTML = `<span class="lab">${esc(n.tipo === 'contato' ? (n.nivel === 'decide' ? 'Pessoa · decide' : 'Pessoa') : n.tipo === 'empresa' ? (n.agencia ? 'Agência' : 'Empresa') : n.tipo === 'equipe' ? 'Equipe' : 'Ponto zero')}</span><h3>${esc(n.nome)}</h3>
+  el.innerHTML = `<button type="button" class="dz-x" data-fechar-dossie aria-label="Fechar o dossiê">×</button><span class="lab">${esc(n.tipo === 'contato' ? (n.nivel === 'decide' ? 'Pessoa · decide' : 'Pessoa') : n.tipo === 'empresa' ? (n.agencia ? 'Agência' : 'Empresa') : n.tipo === 'equipe' ? 'Equipe' : 'Ponto zero')}</span><h3>${esc(n.nome)}</h3>
   ${n.tipo === 'contato' ? `<p class="sub">${esc([n.sub, n.empresa].filter(Boolean).join(' · '))}</p>` : n.sub && n.tipo !== 'zero' ? `<p class="sub">${esc(n.sub)}</p>` : ''}
   ${n.tipo === 'contato' || n.tipo === 'empresa' ? `<div class="nota-b"><span><i style="width:${n.nota}%"></i></span><b>${n.nota}</b></div>` : ''}
   ${n.fatos.length ? `<ul class="fatos">${n.fatos.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}
@@ -253,9 +268,29 @@ function dossie() {
   ${n.url && /^https:/.test(n.url) ? `<p><a href="${esc(n.url)}" target="_blank" rel="noopener">Perfil no LinkedIn ↗</a></p>` : ''}${n.fonte && /^https:/.test(n.fonte) && n.fonte !== n.url ? `<p class="sub">Fonte: <a href="${esc(n.fonte)}" target="_blank" rel="noopener">${esc(n.fonte.replace(/^https:\/\/(www\.)?/, '').split('/')[0])} ↗</a></p>` : ''}${n.email ? `<p class="sub">${esc(n.email)}</p>` : ''}${n.tipo === 'contato' || n.tipo === 'empresa' ? `<div class="acoes"><button type="button" class="btn sec" data-funil-rede="${esc(n.id)}">Levar ao funil</button></div>` : ''}`;
 }
 function escolher(id: string, daArvore = false) { sel = daArvore ? id : sel === id ? '' : id; desenharMv(); dossie(); arv.desenhar(); if (daArvore) arvFoco(id); }
-const arvFoco = (id: string) => { const c = document.querySelector<HTMLElement>(`#rc [data-av="${CSS.escape(id)}"]`); c?.focus({ preventScroll: true }); };
-const arv = montarArvore($('#rc'), () => (R && M ? { R, M } : null), { aoEscolher: (id) => escolher(id, true), sel: () => sel, icones: "", ocultos: () => ocultos as Set<string> });
-function contarAv() { const n = document.querySelectorAll('#rc [role=treeitem]').length; $('#avConta').textContent = R ? `${fmt(n)} cartões abertos de ${fmt(R.nos.size - M!.fora.length)} na rede` : ''; }
+const arvFoco = (id: string) => { const c = document.querySelector<HTMLElement>(`#rc [data-av="${CSS.escape(id)}"]`); if (!c) return; c.focus({ preventScroll: true }); const vp = $('#rc'), d = $('#dossie'), dir = vp.getBoundingClientRect().right - (d.classList.contains('aberto') && innerWidth > 900 ? d.offsetWidth + 16 : 16), cr = c.getBoundingClientRect(); if (cr.right > dir) vp.scrollBy({ left: cr.right - dir, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
+const arv = montarArvore($('#rc'), () => (R && M ? { R, M } : null), { aoEscolher: (id) => escolher(id, true), sel: () => sel, icones: '', ocultos: () => ocultos as Set<string>, filtro: (n) => visivel(n) });
+/** Os dois modos de ver a mesma rede: a árvore (lê) e o mapa (vê o todo). Um dossiê só, ao lado dos dois. */
+type Modo = 'arvore' | 'mapa';
+let modo: Modo = (() => { try { return localStorage.getItem('mento.rede.modo') === 'mapa' ? 'mapa' : 'arvore'; } catch { return 'arvore'; } })();
+function trocarModo(m: Modo) {
+  modo = m; try { localStorage.setItem('mento.rede.modo', m); } catch { /* */ }
+  document.querySelectorAll<HTMLElement>('[data-modo]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.modo === m)));
+  $('#rc').hidden = m !== 'arvore'; $('#mapa').hidden = m !== 'mapa';
+  $('.rv-so-arvore').hidden = m !== 'arvore'; $('.rv-so-mapa').hidden = m !== 'mapa';
+  if (m === 'mapa' && R) { vb = vbInicial(); aplicarVb(); desenharMv(); if (sel) centrar(sel); } else if (R) { arv.desenhar(); if (sel) arv.abrirAte(sel); }
+  contarAv();
+}
+function fecharDossie() { const id = sel; sel = ''; desenharMv(); dossie(); arv.desenhar(); if (id && modo === 'arvore') arvFoco(id); }
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && sel && (ev.target as Element).closest?.('.rv-area')) { ev.preventDefault(); fecharDossie(); } });
+function centrar(id: string) { const p = pos.get(id); if (p) { vb = { x: p.x - 260, y: p.y - 260, w: 520 }; aplicarVb(); } }
+/** Leva um ponto (do radar, do Big Data, da busca) para o palco, no modo em uso. */
+function verNaArea(id: string) {
+  sel = id; desenharMv(); dossie();
+  if (modo === 'arvore') arv.abrirAte(id); else { arv.desenhar(); centrar(id); }
+  contarAv(); $('.rv-area').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+}
+function contarAv() { const n = document.querySelectorAll('#rc [role=treeitem]').length; $('#avConta').textContent = !R ? '' : modo === 'arvore' ? `${fmt(n)} de ${fmt(R.nos.size - M!.fora.length)} abertos · clique no número para abrir o galho · setas andam, espaço abre` : 'Role para aproximar · arraste para andar · clique num ponto para acender a ponte'; }
 
 /* ── 06 · radar ── */
 function listaRadar() {
@@ -266,8 +301,14 @@ function listaRadar() {
 }
 function desenharRadar() {
   const L = listaRadar(), nome = (id: string) => no(id).nome;
-  $('#radar').innerHTML = L.slice(0, lim).map((n) => `<li><b class="f">${n.nota}</b><div><button type="button" class="nm" data-ir="${esc(n.id)}">${esc(n.nome)}</button> <span class="k">${esc(n.tipo === 'contato' ? [n.sub, n.empresa].filter(Boolean).join(' · ') : n.sub)}</span>
-  <p class="cam">${caminho(M!, n.id).map((id) => `<span class="chip t-${no(id).tipo}">${esc(curto(nome(id), 28))}</span>`).join('<em>→</em>')}</p><p class="nota">${esc(n.fatos.slice(0, 3).join(' · '))}</p><button type="button" class="acao" data-funil-rede="${esc(n.id)}">Levar ao funil</button></div></li>`).join('') || '<li><div class="nota">Nada nesse filtro.</div></li>';
+  $('#radar').innerHTML = L.slice(0, lim).map((n) => {
+    const t = tipoDe(n), c = caminho(M!, n.id).slice(1, -1).map(nome);
+    const via = c.length ? `via <b>${esc(c[0].split(' ')[0])}</b>${c.slice(1).map((x) => ` → ${esc(curto(x, 30))}`).join('')}` : 'sem ponte ainda: pergunte à equipe quem conhece';
+    return `<li class="rd-i t-${t}"><b class="f">${n.nota}</b><div class="rd-c"><span class="rd-t"><svg viewBox="-12 -12 24 24" aria-hidden="true"><use href="#${ICONE[t] || 'i-empresa'}" x="-12" y="-12" width="24" height="24"/></svg>${esc(LEGENDA.find(([k]) => k === t)?.[1].replace(/s$/, '') || 'Empresa')}</span>
+    <button type="button" class="nm" data-ir="${esc(n.id)}">${esc(n.nome)}</button><span class="k">${esc(curto(n.tipo === 'contato' ? [n.sub, n.empresa].filter(Boolean).join(' · ') : n.sub || '', 80))}</span>
+    <p class="rd-via${c.length ? '' : ' sem'}">${via}</p>${n.fatos.length ? `<p class="nota">${esc(n.fatos.filter((f) => !/^Porta pelo/.test(f)).slice(0, 2).join(' · '))}</p>` : ''}
+    <div class="rd-a"><button type="button" class="acao" data-ir="${esc(n.id)}">Ver na rede</button><button type="button" class="acao" data-funil-rede="${esc(n.id)}">Levar ao funil</button></div></div></li>`;
+  }).join('') || '<li class="rd-i"><div class="nota">Nada nesse filtro.</div></li>';
   const m = $('#mais'); m.hidden = L.length <= lim; m.textContent = `Mostrar mais ${Math.min(20, L.length - lim)} (${fmt(L.length - lim)} restantes)`;
 }
 
@@ -311,8 +352,11 @@ raiz.addEventListener('click', (ev) => {
   if (b.closest('#rc')) { contarAv(); return; }
   if (b.dataset.leg) { const t = b.dataset.leg as Tipo; if (!ocultos.delete(t)) ocultos.add(t); desenharMv(); arv.desenhar(); contarAv(); return; }
   if (b.dataset.funilRede && R && crm) { const n = R.nos.get(b.dataset.funilRede); if (n) void crm.levarAoFunil({ id: '', nome: n.nome, tipo: n.tipo === 'contato' ? 'pessoa' : n.anunciante ? 'anunciante' : n.agencia ? 'agencia' : n.veiculo ? 'veiculo' : 'anunciante', cargo: n.tipo === 'contato' ? n.sub : '', empresa: n.empresa, fonte: n.fonte }, 'Rede'); return; }
-  if (b.dataset.ir) { escolher(b.dataset.ir); if (!b.closest('#svg') && !b.closest('#dossie')) $('.mv').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
-  if (b.dataset.f) { filtro = b.dataset.f; b.parentElement!.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); desenharMv(); return; }
+  if (b.dataset.ir) { const fora = !b.closest('#svg') && !b.closest('#dossie'); if (fora) verNaArea(b.dataset.ir); else escolher(b.dataset.ir); return; }
+  if (b.hasAttribute('data-fechar-dossie')) { fecharDossie(); return; }
+  if (b.dataset.modo) { trocarModo(b.dataset.modo as Modo); return; }
+  if (b.dataset.rolar) { document.getElementById(b.dataset.rolar)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); return; }
+  if (b.dataset.f) { filtro = b.dataset.f; b.parentElement!.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); desenharMv(); arv.desenhar(); contarAv(); return; }
   if (b.dataset.r) { rf = b.dataset.r; lim = 20; b.parentElement!.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); desenharRadar(); return; }
   if (b.id === 'mais') { lim += 20; desenharRadar(); return; }
   if (b.dataset.z) { const k = Number(b.dataset.z); if (!k) vb = vbInicial(); else { const cx = vb.x + vb.w / 2, cy = vb.y + vb.w / 2; vb.w = Math.min(2400, Math.max(80, vb.w / k)); vb.x = cx - vb.w / 2; vb.y = cy - vb.w / 2; } aplicarVb(); return; }
@@ -323,7 +367,7 @@ function buscar(q: string) {
   if (!R || q.trim().length < 2) return;
   const t = q.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const n = [...R.nos.values()].filter((x) => x.nome.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().includes(t)).sort((a, b) => b.nota - a.nota)[0];
-  if (n && n.id !== sel) { sel = n.id; desenharMv(); dossie(); const p = pos.get(n.id); if (p) { vb = { x: p.x - 200, y: p.y - 200, w: 400 }; aplicarVb(); } }
+  if (n && n.id !== sel) { sel = n.id; desenharMv(); dossie(); if (modo === 'arvore') { arv.abrirAte(n.id); $('#q').focus(); } else { arv.desenhar(); centrar(n.id); } contarAv(); }
 }
 // zoom no cursor e arraste
 svg().addEventListener('wheel', (ev) => {
