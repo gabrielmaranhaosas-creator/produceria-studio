@@ -9,7 +9,8 @@ import { montarFicha, porqueAgora, textoFicha, type Ficha, type Fato, type Contr
 import type { ContatoOrg, Disparo } from '../lib/comercial';
 import { perguntar, ErroIA } from '../lib/ia';
 import { buscar, calcular, itemDe, rotulo, SERVICOS, type ItemProposta } from '../lib/servicos';
-import { casosDaProposta, linhaCaso, ordenarCasos, REGRA_CASO } from '../lib/casos';
+import { rascunhoProposta } from '../lib/proposta-rapida';
+import { casosDaProposta, linhaCaso, linhaIndicado, ordenarCasos, REGRA_CASO } from '../lib/casos';
 import { comSite, levarPara, SITE } from '../lib/comercial';
 import type { Alvo, Caso } from '../lib/tipos';
 import { seletor, comId, abaNoEndereco, type Dialogo } from './dom';
@@ -383,6 +384,7 @@ Responda só com JSON: {"insight": "1 frase: o que provavelmente dói para eles 
   function montarProposta(a: AlvoDoc, el: HTMLElement) {
     const pr: Proposta = a.proposta ? JSON.parse(JSON.stringify(a.proposta)) : { itens: [], rodadas: 2, parcelas: 1, validade: 15, texto: '', em: '' };
     const brlC = (c: number) => brl(c / 100);
+    let motivos: string[] = [];
     const totais = () => ({ todos: calcular(pr.itens), essencial: calcular(pr.itens.filter((i) => !i.opcional)), temOpc: pr.itens.some((i) => i.opcional) });
     function desenhar() {
       const t = totais();
@@ -390,6 +392,8 @@ Responda só com JSON: {"insight": "1 frase: o que provavelmente dói para eles 
       el.innerHTML = `<span class="lab">Proposta comercial</span>
       <div class="f"><label for="pp_q">Adicionar serviço da tabela</label><input id="pp_q" type="search" autocomplete="off" placeholder="Ex.: adaptação, key visual, retoque, banner HTML…"></div>
       <ul class="cp-achados" id="pp_r"></ul>
+      ${pr.itens.length ? '' : `<div class="acts"><button type="button" class="sm" id="pp_auto">Montar rascunho em 1 clique</button><span class="note">itens da tabela pelo perfil e pelo que a conta pede, e o texto escrito pelo Claude</span></div>`}
+      ${motivos.length ? `<p class="note"><b>Por que estes itens:</b> ${esc(motivos.join(' · '))}. Quantidades começam em 1: ajuste ao pedido.</p>` : ''}
       ${pr.itens.length ? `<div class="tw"><table class="cp-itens"><thead><tr><th scope="col"><span class="th">Serviço</span></th><th scope="col" class="num"><span class="th">Qtd.</span></th><th scope="col" class="num"><span class="th">Referência</span></th><th scope="col" class="num"><span class="th">Desc.</span></th><th scope="col" class="num"><span class="th">Total</span></th><th scope="col"><span class="th">Opcional</span></th><th scope="col"><span class="sr">Tirar</span></th></tr></thead><tbody>
         ${pr.itens.map((i, k) => `<tr><td>${esc(i.descricao)}<span class="sub">${esc(i.fonte)}</span></td><td class="num"><input class="cp-qtd" inputmode="decimal" data-qtd="${k}" value="${String(i.qtd).replace('.', ',')}" aria-label="Quantidade de ${esc(i.descricao)}"></td><td class="num">${brlC(i.unit)}</td><td class="num">${i.desconto ? i.desconto + '%' : '—'}</td><td class="num">${brlC(calcular([i]).total)}</td><td><input type="checkbox" data-opc="${k}" ${i.opcional ? 'checked' : ''} aria-label="Item opcional"></td><td><button type="button" class="lnk" data-tira="${k}">Tirar</button></td></tr>`).join('')}
       </tbody></table></div>` : '<p class="note">Busque e adicione os serviços. Os valores vêm da tabela da casa, já com o desconto de cada serviço. Marque como opcional o que pode sair numa versão mais enxuta.</p>'}
@@ -414,6 +418,18 @@ Responda só com JSON: {"insight": "1 frase: o que provavelmente dói para eles 
         pr.itens.push(itemDe(s, descontos, novoId('pi')));
         desenhar(); el.querySelector<HTMLInputElement>('#pp_q')!.focus();
       });
+      const auto = el.querySelector<HTMLButtonElement>('#pp_auto');
+      if (auto) auto.onclick = () => {
+        const f = fichaDe?.id === a.id ? ficha : null;
+        const indicado = f?.casos[0];
+        const pedidos = [...(f?.servicos || []).map((t) => ({ tipo: t, porque: `a conta pede ${t}` })),
+          ...(indicado ? indicado.caso.servicos.map((t) => ({ tipo: t, porque: `como no caso ${indicado.caso.titulo}` })) : [])];
+        const L = rascunhoProposta(a.perfil, pedidos);
+        pr.itens = L.map((x) => ({ ...itemDe(x.servico, descontos, novoId('pi')), opcional: x.opcional }));
+        motivos = [...new Set(L.map((x) => `${[x.servico.sub, x.servico.esp].filter(Boolean).join(' · ').toLowerCase() || x.servico.cat.toLowerCase()} (${x.servico.etapa.toLowerCase() || 'por hora'}): ${x.porque}${x.opcional ? ', opcional' : ''}`))];
+        desenhar();
+        el.querySelector<HTMLButtonElement>('#pp_ia')?.click();
+      };
       el.querySelectorAll<HTMLInputElement>('[data-qtd]').forEach((i) => { i.onchange = () => { pr.itens[Number(i.dataset.qtd)].qtd = Math.max(0, Number(i.value.replace(',', '.')) || 0); desenhar(); }; });
       el.querySelectorAll<HTMLInputElement>('[data-opc]').forEach((i) => { i.onchange = () => { pr.itens[Number(i.dataset.opc)].opcional = i.checked; desenhar(); }; });
       el.querySelectorAll<HTMLButtonElement>('[data-tira]').forEach((b) => { b.onclick = () => { pr.itens.splice(Number(b.dataset.tira), 1); desenhar(); }; });
@@ -428,9 +444,11 @@ Responda só com JSON: {"insight": "1 frase: o que provavelmente dói para eles 
         bIA.disabled = true; bIA.textContent = 'Escrevendo…'; el.querySelector('#pp_e')!.textContent = '';
         try {
           const servs = pr.itens.map((i) => i.descricao).join(' ').toLowerCase();
-          const casos = casosDaProposta(C, a.perfil, servs).map(linhaCaso);
+          const f = fichaDe?.id === a.id ? ficha : null;
+          // os casos indicados pela ficha (com o porquê) vêm primeiro; depois os da tabela de serviços
+          const casos = [...(f?.casos || []).map(linhaIndicado), ...casosDaProposta(C, a.perfil, servs).filter((c) => !f?.casos.some((x) => x.caso.id === c.id)).map(linhaCaso)].slice(0, 5);
           const txtIA = await perguntar(`Escreva o texto de uma proposta comercial de ${HUB}. Fatos da casa: ${CASA} Português do Brasil, tom direto e específico, sem jargão vazio.
-Cliente: ${a.nome}${a.contato ? ' (' + a.contato + ')' : ''}. Por que agora: ${a.gatilho || 'não informado'}. Notas: ${a.notas || '—'}.
+Cliente: ${a.nome}${a.contato ? ' (' + a.contato + ')' : ''}. Por que agora: ${a.gatilho || (f ? porqueAgora(f) : '') || 'não informado'}. Notas: ${a.notas || '—'}.
 Casos da casa que podem ser citados (use até 3, só estes, sem inventar detalhes):
 ${casos.length ? casos.map((c) => `- ${c}`).join('\n') : '- nenhum caso cadastrado combina com este alvo'}
 ${REGRA_CASO}
