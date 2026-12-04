@@ -25,4 +25,7 @@
 .mc .fi-s .lab,.mc .fi-agora .lab{display:block;margin-bottom:4px}
 .mc .fi-agora{border-left:2px solid var(--ink);padding:4px 0 4px 12px;margin-top:10px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
 .mc .fi-falta{margin-top:12px;color:var(--ink-muted)}
+.mc .fi-cola{margin-top:14px;padding:12px 14px;border:1px solid var(--ink);display:flex;flex-direction:column;gap:10px}
+.mc .fi-cola ol{margin:0;padding-left:1.4em;list-style:decimal}.mc .fi-cola ol li{display:list-item}
+.mc .fi-cola .fi-obj .lab,.mc .fi-cola p .lab{display:block;margin-bottom:2px}
 .mc .fi .acts{display:flex;gap:12px;align-items:center;margin-top:10px}
