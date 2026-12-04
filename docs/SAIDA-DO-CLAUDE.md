@@ -6,7 +6,7 @@ Até a virada, o Studio do claude.ai é o oficial. O novo é construído ao lado
 
 | No Claude | Fora do Claude | Situação (30/11/2026) |
 |---|---|---|
-| Página publicada | `dist/studio.html`, servida por `servidor/app.mjs` | pronto, testado no computador |
+| Página publicada | `dist/studio.html`, servida por `servidor/app.mjs` | pronto, no ar no ensaio |
 | Conta do Claude | login por pessoa: convite, senha própria, papel e acesso que se corta na hora | pronto |
 | Banco compartilhado | Postgres, esquema `studio` (`servidor/esquema.sql`), com histórico de quem mudou o quê | pronto; ensaiado no Neon (banco `studio_ensaio`) |
 | Atualização ao vivo | aviso do servidor às telas abertas | pronto |
@@ -20,7 +20,7 @@ O que falta na tela: botão Sair, gestão de pessoas, trocar senha esquecida e o
 
 ## Etapas
 
-1. **Ensaio.** Servidor e banco novos, com cópia dos dados. Roda o SQL, importa (`servidor/importar.mjs`), confere documento a documento. Banco feito em 30/11/2026: 27 coleções, 3.367 documentos, nenhum faltando ou diferente; 18 telas abertas com esses dados. Falta publicar o servidor no Render.
+1. **Ensaio.** Servidor e banco novos, com cópia dos dados. Roda o SQL, importa (`servidor/importar.mjs`), confere documento a documento. Banco feito em 30/11/2026: 27 coleções, 3.367 documentos, nenhum faltando ou diferente; 18 telas abertas com esses dados. No ar no Render desde 30/11/2026 (serviço `produceria-studio-ensaio`, publicação manual): login por convite usado de verdade, telas abertas sem erro, Vencedores em cerca de 5 s na primeira abertura e 0,1 s depois. **Concluído.**
 2. **Pessoas e IA.** Convida a equipe, liga a chave da IA com teto de gasto.
 3. **Gmail e rotinas.** Uma rotina por vez, com as duas escritas comparadas por alguns dias.
 4. **Virada.** Última importação, rotinas apontadas para o novo, o do Claude fica só para consulta.

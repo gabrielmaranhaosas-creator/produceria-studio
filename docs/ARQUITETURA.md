@@ -46,6 +46,10 @@ rotina usa para saber se há algo novo. Para voltar atrás, restaure uma versão
 - `nomes.ts`: nomes legíveis (o PNCP publica em CAIXA ALTA), chave de comparação e "mesma empresa".
 - `prioridade.ts`: **nota única 0–100** usada na Agenda e nos leads da Central, calibrada pelos descartes
   da equipe nos últimos 90 dias.
+- `ficha.ts`: **ficha de abordagem** do alvo aberto na Captação. Junta Big Data (setor, agências, quem decide,
+  sinais do radar), contratos públicos do mapa de vencedores, contatos publicados, e-mails da Mesa e os dois casos
+  que mais encaixam. Também monta o "por que agora" (sinais dos últimos 120 dias, com fonte) e lista o que falta.
+  O texto da ficha vai para a IA que escreve a abordagem e pode ser copiado como cola de reunião.
 - `cadencia.ts`: próximo toque sugerido, avanço de etapa (nunca regride) e o registro de contato.
 - `db.ts`: acesso tipado ao banco, assinatura com timeout de 10 s e leitura de arquivos publicados
   (inclusive gzip).
@@ -81,9 +85,37 @@ do hub):
    `jobs/cerebro/test_cerebro.py`.
 
 A varredura diária (rotina "Cérebro de licitações · varredura diária", 06:17) lê `cerebro/perfil.json` e
-`cerebro/cerebro.py` publicados no Studio: publicar o Studio com esses arquivos já muda o critério da rotina.
+`cerebro/cerebro.py` do artefato de scripts (https://claude.ai/artifact/1k7uacyGKxSJ4D6ujmQDBp): publicar esse artefato
+é o que muda o critério da rotina; publicar o Studio não muda.
 `scripts/montar.mjs` tira da lista de frentes do Licitações (cadastro manual) só as de eventos: arte-finalização,
 produção gráfica, comunicação visual e mídia exterior são o núcleo da PRODUCERIA e ficam.
+
+Desde o `2026-12-01a` (pedido de 01/12/2026: "a gente não confecciona outdoor"), o radar responde a três perguntas e
+substitui o que os perfis `2026-11-10e` a `2026-11-17a` diziam sobre comunicação visual e mídia exterior:
+
+1. **O objeto pede o nosso trabalho?** Portas e exclusões reescritas com os casos reais do radar. Confecção, instalação,
+   locação e veiculação de peça física viraram exclusão branda (cede só a audiovisual, foto ou transmissão citados antes).
+2. **Alguma das três empresas tem CNAE?** Frente sem CNAE em `entidades` sai com nota 0 (comunicação visual, mídia
+   exterior, direção de arte e cenografia). CNAE próximo (`condicionada: true`: redes sociais por 63.19-4-00 e
+   arte-finalização por 18.21-1-00) fica como condicionada; se é o serviço citado primeiro, o objeto todo é condicionado.
+3. **Ainda dá para enviar proposta?** `aceita_proposta`: dispensa sem data de encerramento e inexigibilidade que não seja
+   credenciamento aberto saem. Conferido no PNCP em 01/12/2026 (400 publicações de 12/11): as 338 sem data eram todas
+   "Ato que autoriza a Contratação Direta". O documento novo guarda `instrumento` (tipoInstrumentoConvocatorioNome).
+
+Nada é apagado: o que sai fica com nota 0 e o motivo, em "Fora do escopo do hub". Na base de 01/12/2026, 392 visíveis
+viraram 22. O PCA usa o mesmo filtro de objeto; o mapa de vencedores (`classes.py`) não mudou.
+
+Desde o `2026-12-01b` ("nosso maior foco é arte finalização, retoque"), duas frentes são `prioritaria`: "Arte-finalização,
+retoque e tratamento de imagem" (direta; o CNAE 1821-1/00 cobre pré-impressão e tratamento de texto e imagem, conferido no
+IBGE) e "Diagramação e design gráfico" (condicionada: o CNAE próprio é 7410-2/99, que nenhuma empresa tem). Isso vale mais
+que o item 2 acima. Prioridade soma `bonus_prioridade` (10) à nota, grava `prioridade: true` e sobe para o topo da lista.
+`nao_cede` impede que a arte salve confecção de placa, outdoor, brinde ou papel de parede; impressão em volume passa com alerta.
+
+**Prazos prorrogados** (passo 4b da rotina, desde 01/12/2026). A varredura pula o que já está no radar, então a prorrogação
+passava batida. `cerebro.py --prazos <pasta>` consulta no PNCP, uma a uma, as licitações do escopo com prazo aberto ou
+vencido há até 45 dias. Mudou: grava `prazo`, `prazoAnterior` e `prazoEm`, refaz a nota e reabre o que o Studio descartou
+sozinho por "Prazo vencido". No que a equipe tocou, só o prazo muda; descarte decidido pela equipe não volta; suspensa,
+revogada ou anulada não reabre. O card mostra "Prorrogada".
 
 ## Escopo do mapa de vencedores
 
