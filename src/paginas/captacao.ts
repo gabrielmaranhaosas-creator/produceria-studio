@@ -11,6 +11,7 @@ import { perguntar, ErroIA } from '../lib/ia';
 import { buscar, calcular, itemDe, rotulo, SERVICOS, type ItemProposta } from '../lib/servicos';
 import { rascunhoProposta } from '../lib/proposta-rapida';
 import { pistasParaAlvo } from '../lib/aprendizado';
+import { colaDeReuniao, textoCola, type Cola } from '../lib/cola';
 import { casosDaProposta, linhaCaso, linhaIndicado, ordenarCasos, REGRA_CASO } from '../lib/casos';
 import { comSite, levarPara, SITE } from '../lib/comercial';
 import type { Alvo, Caso } from '../lib/tipos';
@@ -139,7 +140,18 @@ export function montar(root: HTMLElement): () => void {
     </div>
     ${(() => { const P = pistasParaAlvo(a, A); return P.length ? `<div class="fi-s fi-apr"><span class="lab">O que o histórico diz</span><ul>${P.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''; })()}
     ${f.faltam.length ? `<div class="fi-s fi-falta"><span class="lab">Falta para abordar bem</span><ul>${f.faltam.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
-    <div class="acts"><button type="button" class="ghost sm" id="fi_cp">Copiar ficha</button><button type="button" class="ghost sm" id="fi_mv">Abrir no multiverso</button></div>`;
+    <div class="acts"><button type="button" class="sm" id="fi_cola" aria-expanded="false" aria-controls="fi_cola_o">Cola de reunião</button><button type="button" class="ghost sm" id="fi_cp">Copiar ficha</button><button type="button" class="ghost sm" id="fi_mv">Abrir no multiverso</button></div>
+    <div id="fi_cola_o" hidden></div>`;
+  }
+  function colaHTML(c: Cola): string {
+    const lista = (t: string, L: string[], ord = false) => (L.length ? `<div class="fi-s"><span class="lab">${t}</span><${ord ? 'ol' : 'ul'}>${L.map((x) => `<li>${esc(x)}</li>`).join('')}</${ord ? 'ol' : 'ul'}></div>` : '');
+    return `<section class="fi-cola" aria-labelledby="fi_cola_h"><h3 class="d d-sub" id="fi_cola_h">${esc(c.titulo)}</h3>
+      <p class="fi-obj"><span class="lab">Objetivo</span> ${esc(c.objetivo)}</p>
+      ${lista('Contexto', c.contexto)}${lista('Perguntar', c.perguntas, true)}${lista('Provas para citar', c.provas)}
+      ${c.oferta ? `<p><span class="lab">Oferta de entrada</span> ${esc(c.oferta)}</p>` : ''}
+      ${lista('O que tem funcionado', c.historico)}
+      <p class="fi-obj"><span class="lab">Antes de sair, pedir</span> ${esc(c.pedir)}</p>
+      <div class="acts"><button type="button" class="ghost sm" id="fi_cola_cp">Copiar cola</button></div></section>`;
   }
   function desenharFicha() {
     const el = D.querySelector<HTMLElement>('#fi');
@@ -165,6 +177,21 @@ export function montar(root: HTMLElement): () => void {
     }; });
     const mv = D.querySelector<HTMLButtonElement>('#fi_mv');
     if (mv) mv.onclick = () => { D.close(); levarPara('investigacao', 'o:' + chave(f.nome.replace(/\(.*?\)/g, ' ').trim())); };
+    const bc = D.querySelector<HTMLButtonElement>('#fi_cola'), oc = D.querySelector<HTMLElement>('#fi_cola_o');
+    if (bc && oc) bc.onclick = () => {
+      const abrir = oc.hidden;
+      oc.hidden = !abrir; bc.setAttribute('aria-expanded', String(abrir));
+      if (!abrir) return;
+      const pf = perfilDe(a.perfil);
+      const c = colaDeReuniao(f, a, pf ? { nome: pf.nome, dor: pf.dor, entrada: pf.entrada } : undefined, pistasParaAlvo(a, A));
+      oc.innerHTML = colaHTML(c);
+      oc.scrollIntoView({ block: 'nearest' });
+      const cc = oc.querySelector<HTMLButtonElement>('#fi_cola_cp');
+      if (cc) cc.onclick = async () => {
+        try { await navigator.clipboard.writeText(textoCola(c)); cc.textContent = 'Cola copiada'; avisar('Cola copiada: leve no celular ou nas notas da reunião.'); }
+        catch { avisar('Não foi possível copiar a cola.'); }
+      };
+    };
     const cp = D.querySelector<HTMLButtonElement>('#fi_cp');
     if (cp) cp.onclick = async () => {
       try { await navigator.clipboard.writeText(textoFicha(f)); cp.textContent = 'Ficha copiada'; avisar('Ficha copiada: cole nas notas da reunião ou no celular.'); }
