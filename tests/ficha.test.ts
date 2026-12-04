@@ -47,7 +47,9 @@ describe('ficha de abordagem', () => {
   it('contato sem e-mail de imprensa, histórico da Mesa e caso que encaixa', () => {
     expect(f.contato.emails.map((e) => e.email)).toEqual(['comercial@exemplo.test']);
     expect(f.historico[0].texto).toMatch(/Rascunho para Marca Teste/);
-    expect(f.casos[0].id).toBe('c2');
+    expect(f.casos[0].caso.id).toBe('c2');
+    expect(f.casos[0].porque).toEqual(['mesmo perfil: anunciante com time interno', 'retoque, como o que a conta pede']);
+    expect(f.casos).toHaveLength(1);
     expect(f.publico[0].texto).toMatch(/1 contrato\(s\) público\(s\), 1 vigente/);
   });
   it('o texto leva fontes e o site da casa', () => {

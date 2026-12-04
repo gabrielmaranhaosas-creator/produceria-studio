@@ -128,7 +128,7 @@ export function montar(root: HTMLElement): () => void {
       ${listaFatos('Contas públicas', f.publico)}
       ${f.contato.emails.length || f.contato.linkedin || f.contato.site ? `<div class="fi-s"><span class="lab">Contato publicado</span><ul>${f.contato.emails.map((e) => `<li><a href="mailto:${esc(e.email)}">${esc(e.email)}</a> <span class="note">${esc(e.tipo)}</span>${fonteLink({ texto: '', fonte: e.fonte })}</li>`).join('')}${f.contato.linkedin ? `<li>${ext(f.contato.linkedin, 'LinkedIn da conta')}</li>` : ''}${f.contato.site ? `<li>${ext(f.contato.site, 'Site')}</li>` : ''}</ul></div>` : ''}
       ${listaFatos('Já falamos', f.historico)}
-      ${f.casos.length ? `<div class="fi-s"><span class="lab">Casos para levar</span><ul>${f.casos.map((c) => `<li>${c.url ? ext(c.url, c.titulo) : esc(c.titulo)}${c.cliente ? ` <span class="note">${esc(c.cliente)}${c.ano ? `, ${esc(c.ano)}` : ''}</span>` : ''}</li>`).join('')}</ul></div>` : ''}
+      ${f.casos.length ? `<div class="fi-s"><span class="lab">Casos para levar</span><ul>${f.casos.map(({ caso: c, porque }) => `<li>${c.url ? ext(c.url, c.titulo) : esc(c.titulo)}${c.cliente ? ` <span class="note">${esc(c.cliente)}${c.ano ? `, ${esc(c.ano)}` : ''}</span>` : ''}<br><span class="note">Por que este: ${esc(porque.join('; '))}</span></li>`).join('')}</ul></div>` : ''}
     </div>
     ${f.faltam.length ? `<div class="fi-s fi-falta"><span class="lab">Falta para abordar bem</span><ul>${f.faltam.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
     <div class="acts"><button type="button" class="ghost sm" id="fi_cp">Copiar ficha</button><button type="button" class="ghost sm" id="fi_mv">Abrir no multiverso</button></div>`;
@@ -337,7 +337,7 @@ GATILHO (por que agora): ${a.gatilho || 'não informado'}
 NOTAS DA EQUIPE: ${a.notas || '—'}
 O QUE O STUDIO SABE DA CONTA (fatos com fonte; use só o que ajuda a mensagem e nunca cite nomes de pessoas que não sejam o destinatário):
 ${ficha ? textoFicha(ficha) : 'ficha ainda não carregada'}
-PROVAS QUE PODEM SER CITADAS (no máximo duas, as que mais encaixam):
+PROVAS QUE PODEM SER CITADAS (no máximo duas; se a ficha trouxe "Casos para levar", prefira esses e use o "por que este" para ligar o caso à conta em meia frase):
 ${provas(C, a.perfil)}
 Regras: ${REGRA_CASO} Não invente fatos sobre o alvo além do que está acima; o que for suposição sobre o alvo, escreva como pergunta. A mensagem tem no máximo 90 palavras e termina com um pedido pequeno (15 minutos, ou mandar um KV para teste). Não escreva o link do site: o Studio acrescenta.
 Responda só com JSON: {"insight": "1 frase: o que provavelmente dói para eles agora", "angulo": "1 frase: por que a Produceria e não outra", "mensagem": "texto pronto para LinkedIn ou e-mail", "cadencia": [{"dia": "D0", "canal": "LinkedIn|E-mail|Telefone", "texto": "resumo do toque"}, {"dia": "D+4", "canal": "", "texto": ""}, {"dia": "D+10", "canal": "", "texto": ""}], "pergunta": "1 pergunta de descoberta para a primeira conversa"}`, { json: true })) as Partial<Abordagem> | null;

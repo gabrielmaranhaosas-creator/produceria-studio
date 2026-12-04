@@ -6,7 +6,7 @@
  */
 import { chave, mesmaEmpresa } from './nomes';
 import { nivelDe, NIVEIS, type Grafo, type NoAgencia, type NoEmpresa, type PessoaMapa, type Nivel } from './grafo';
-import { ordenarCasos } from './casos';
+import { indicarCasos, type CasoIndicado } from './casos';
 import { SITE, type ContatoOrg, type Disparo, type EmailPub } from './comercial';
 import type { Caso } from './tipos';
 
@@ -17,7 +17,7 @@ export interface Ficha {
   nome: string; tipo: 'empresa' | 'agencia' | '';
   quem: Fato[]; ligacoes: Fato[]; pessoas: PessoaFicha[]; publico: Fato[];
   contato: { emails: EmailPub[]; linkedin?: string; site?: string };
-  historico: Fato[]; casos: Caso[]; agora: Fato[]; faltam: string[];
+  historico: Fato[]; casos: CasoIndicado[]; agora: Fato[]; faltam: string[];
 }
 export interface DadosFicha {
   grafo: Grafo; contatos?: ContatoOrg[]; disparos?: Disparo[]; casos?: Caso[]; contratos?: (ContratoFicha & { fornecedor: string })[];
@@ -93,9 +93,12 @@ export function montarFicha(nome: string, d: DadosFicha): Ficha {
   const disp = (d.disparos || []).filter((x) => mesmaEmpresa(x.org || x.nome || '', nome)).sort((x, y) => y.em.localeCompare(x.em));
   for (const x of disp.slice(0, 3)) f.historico.push({ texto: `${x.modo === 'rascunho' ? 'Rascunho' : 'E-mail'} para ${x.nome}: "${x.assunto}"${x.situacao && x.situacao !== x.modo ? ` · ${x.situacao}` : ''}`, data: x.em });
 
-  // provas: os dois casos que mais encaixam (perfil e setor)
-  const casos = d.casos || [];
-  f.casos = casos.length ? ordenarCasos(casos, d.perfil, [e?.setor, ...(e?.radar?.servicos || [])].filter(Boolean).join(' ')).slice(0, 2) : [];
+  // provas: os dois casos que mais se parecem com a conta, cada um com o porquê
+  f.casos = indicarCasos(d.casos || [], {
+    tipo: f.tipo, perfil: d.perfil, setor: e?.setor, servicos: (e?.radar?.servicos || []).join(' '),
+    empresas: e ? [e.nome] : (a?.ligacoes || []).map((l) => l.empresa),
+    agencias: e ? (e.ligacoes || []).map((l) => l.agencia) : a ? [a.nome] : [],
+  }).slice(0, 2);
 
   f.agora.sort((x, y) => (y.data || '').localeCompare(x.data || ''));
   f.agora = f.agora.slice(0, 4);
@@ -124,7 +127,7 @@ export function textoFicha(f: Ficha): string {
     bloco('Contas públicas', f.publico.map((x) => x.texto + fonte(x))),
     bloco('Contato', [...f.contato.emails.map((x) => `${x.email} (${x.tipo})`), f.contato.linkedin ? `LinkedIn: ${f.contato.linkedin}` : '', f.contato.site ? `Site: ${f.contato.site}` : ''].filter(Boolean)),
     bloco('Já falamos', f.historico.map((x) => x.texto + fonte(x))),
-    bloco('Casos para levar', f.casos.map((c) => `${c.titulo}${c.cliente ? ` (${c.cliente}${c.ano ? `, ${c.ano}` : ''})` : ''}${c.url ? ` · ${c.url}` : ''}`)),
+    bloco('Casos para levar', f.casos.map(({ caso: c, porque }) => `${c.titulo}${c.cliente ? ` (${c.cliente}${c.ano ? `, ${c.ano}` : ''})` : ''}${c.url ? ` · ${c.url}` : ''} · por que este: ${porque.join('; ')}`)),
     bloco('Falta', f.faltam),
     SITE,
   ].filter(Boolean).join('\n\n');
