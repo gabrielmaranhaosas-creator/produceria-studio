@@ -3,11 +3,14 @@ import { esc, int, brl, dt } from '../lib/formato';
 import { hoje, addDias } from '../lib/datas';
 import { chave } from '../lib/nomes';
 import { ETAPAS } from '../lib/prioridade';
-import { banco, type Colecao } from '../lib/db';
+import { banco, lerBase, type Colecao } from '../lib/db';
+import { montarGrafo, type MercadoBase, type MovimentoBase, type EmpresaMapa, type AgenciaMapa, type PessoaMapa, type Grafo } from '../lib/grafo';
+import { montarFicha, porqueAgora, textoFicha, type Ficha, type Fato, type ContratoFicha } from '../lib/ficha';
+import type { ContatoOrg, Disparo } from '../lib/comercial';
 import { perguntar, ErroIA } from '../lib/ia';
 import { buscar, calcular, itemDe, rotulo, SERVICOS, type ItemProposta } from '../lib/servicos';
 import { casosDaProposta, linhaCaso, ordenarCasos, REGRA_CASO } from '../lib/casos';
-import { comSite, SITE } from '../lib/comercial';
+import { comSite, levarPara, SITE } from '../lib/comercial';
 import type { Alvo, Caso } from '../lib/tipos';
 import { seletor, comId, abaNoEndereco, type Dialogo } from './dom';
 import { vazio, abrirDialogo, devolverFoco, confirmarNoBotao, barras, contar, painel, irPara, barrasFaceta, filtrarFacetas, etiquetasFiltro, cliqueFaceta, type Facetas } from '../componentes';
@@ -86,9 +89,73 @@ export function montar(root: HTMLElement): () => void {
   aba = abas.inicial;
   const avisar = (t: string) => { $('#cpLive').textContent = t; };
   const D = $<Dialogo>('#cpD');
-  D.addEventListener('close', () => render());
+  D.addEventListener('close', () => { fichaDe = null; ficha = null; render(); });
   devolverFoco(D, () => (ultimoAberto && root.querySelector<HTMLElement>(`[data-abre="${CSS.escape(ultimoAberto)}"]`)) || $<HTMLElement>('#cpA [aria-selected=true]'));
   const existe = (nome: string) => A.some((a) => chave(a.nome) === chave(nome));
+
+  // ---------------------------------------------------------------- ficha da conta (lida só quando um alvo abre)
+  const FI = { ligado: false, mercado: null as MercadoBase | null, contratos: [] as (ContratoFicha & { fornecedor: string })[], movs: [] as MovimentoBase[], emp: [] as EmpresaMapa[], ags: [] as AgenciaMapa[], pes: [] as PessoaMapa[], contatos: [] as ContatoOrg[], disparos: [] as Disparo[] };
+  let grafo: Grafo | null = null, fichaDe: AlvoDoc | null = null, ficha: Ficha | null = null, tFi = 0;
+  const mudouFicha = () => { grafo = null; clearTimeout(tFi); tFi = window.setTimeout(desenharFicha, 120); };
+  function ligarFicha() {
+    if (FI.ligado) return;
+    FI.ligado = true;
+    lerBase<MercadoBase>('mercado').then((m) => { FI.mercado = m; mudouFicha(); }).catch(() => {});
+    lerBase<{ contratos?: (ContratoFicha & { fornecedor: string })[] }>('vencedores').then((v) => { FI.contratos = v.contratos || []; mudouFicha(); }).catch(() => {});
+    banco().then((b) => {
+      if (!b) return mudouFicha();
+      const sub = <T>(nome: string, f: (l: T[]) => void) => offs.push(b.collection<T>(nome).onSnapshot((x) => { f(x.docs.map(comId) as T[]); mudouFicha(); }, () => {}));
+      sub<MovimentoBase>('movimentos', (l) => { FI.movs = l; });
+      sub<EmpresaMapa>('mapa_empresas', (l) => { FI.emp = l; });
+      sub<AgenciaMapa>('mapa_agencias', (l) => { FI.ags = l; });
+      sub<PessoaMapa>('mapa_pessoas', (l) => { FI.pes = l; });
+      sub<ContatoOrg>('contatos', (l) => { FI.contatos = l; });
+      sub<Disparo>('disparos', (l) => { FI.disparos = l; });
+    });
+    mudouFicha();
+  }
+  const fonteLink = (x: Fato) => `${x.data ? ` <span class="note num">${dt(x.data)}</span>` : ''}${x.fonte && /^https:\/\//.test(x.fonte) ? ` <a class="cn-f" href="${esc(x.fonte)}" target="_blank" rel="noopener">fonte ↗<span class="sr"> (abre em nova aba)</span></a>` : ''}`;
+  const listaFatos = (t: string, L: Fato[]) => (L.length ? `<div class="fi-s"><span class="lab">${t}</span><ul>${L.map((x) => `<li>${esc(x.texto)}${fonteLink(x)}</li>`).join('')}</ul></div>` : '');
+  function fichaHTML(f: Ficha, a: AlvoDoc): string {
+    const ext = (u: string, t: string) => (/^https:\/\//.test(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)} ↗<span class="sr"> (abre em nova aba)</span></a>` : '');
+    const rot: Record<string, string> = { contrata: 'contrata produção', aprova: 'aprova', lidera: 'liderança' };
+    const pq = porqueAgora(f);
+    return `${f.agora.length ? `<div class="fi-agora"><span class="lab">Por que agora</span><ul>${f.agora.map((x) => `<li>${esc(x.texto)}${fonteLink(x)}</li>`).join('')}</ul>${pq && pq !== (a.gatilho || '') ? '<button type="button" class="ghost sm" id="fi_pq">Usar o primeiro como "Por que agora"</button>' : ''}</div>` : ''}
+    <div class="fi-g">
+      ${listaFatos('Quem é', f.quem)}
+      ${listaFatos(f.tipo === 'agencia' ? 'Contas que atende' : 'Agências', f.ligacoes)}
+      ${f.pessoas.length ? `<div class="fi-s"><span class="lab">Quem decide</span><ul>${f.pessoas.map((p) => `<li><b>${esc(p.nome)}</b>, ${esc(p.cargo)} <span class="tag">${rot[p.nivel]}</span>${p.ponte ? ' <span class="tag ok">ponte com a casa</span>' : ''}${p.linkedin ? ` ${ext(p.linkedin, 'LinkedIn')}` : ''}${p.fonte ? fonteLink({ texto: '', fonte: p.fonte }) : ''}</li>`).join('')}</ul></div>` : ''}
+      ${listaFatos('Contas públicas', f.publico)}
+      ${f.contato.emails.length || f.contato.linkedin || f.contato.site ? `<div class="fi-s"><span class="lab">Contato publicado</span><ul>${f.contato.emails.map((e) => `<li><a href="mailto:${esc(e.email)}">${esc(e.email)}</a> <span class="note">${esc(e.tipo)}</span>${fonteLink({ texto: '', fonte: e.fonte })}</li>`).join('')}${f.contato.linkedin ? `<li>${ext(f.contato.linkedin, 'LinkedIn da conta')}</li>` : ''}${f.contato.site ? `<li>${ext(f.contato.site, 'Site')}</li>` : ''}</ul></div>` : ''}
+      ${listaFatos('Já falamos', f.historico)}
+      ${f.casos.length ? `<div class="fi-s"><span class="lab">Casos para levar</span><ul>${f.casos.map((c) => `<li>${c.url ? ext(c.url, c.titulo) : esc(c.titulo)}${c.cliente ? ` <span class="note">${esc(c.cliente)}${c.ano ? `, ${esc(c.ano)}` : ''}</span>` : ''}</li>`).join('')}</ul></div>` : ''}
+    </div>
+    ${f.faltam.length ? `<div class="fi-s fi-falta"><span class="lab">Falta para abordar bem</span><ul>${f.faltam.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
+    <div class="acts"><button type="button" class="ghost sm" id="fi_cp">Copiar ficha</button><button type="button" class="ghost sm" id="fi_mv">Abrir no multiverso</button></div>`;
+  }
+  function desenharFicha() {
+    const el = D.querySelector<HTMLElement>('#fi');
+    if (!el || !fichaDe || !D.open) return;
+    const a = fichaDe;
+    grafo ||= montarGrafo({ mercado: FI.mercado, movimentos: FI.movs, empresas: FI.emp, agencias: FI.ags, pessoas: FI.pes });
+    ficha = montarFicha(a.nome, { grafo, contatos: FI.contatos, disparos: FI.disparos, casos: C, contratos: FI.contratos, perfil: a.perfil, hoje: hoje() });
+    el.innerHTML = fichaHTML(ficha, a);
+    const f = ficha;
+    const pq = D.querySelector<HTMLButtonElement>('#fi_pq');
+    if (pq) pq.onclick = async () => {
+      const v = porqueAgora(f), inp = D.querySelector<HTMLInputElement>('#a_gat');
+      if (inp) inp.value = v;
+      a.gatilho = v;
+      if (await atualizar(a.id, { gatilho: v }, 'Por que agora preenchido pela ficha.')) pq.remove();
+    };
+    const mv = D.querySelector<HTMLButtonElement>('#fi_mv');
+    if (mv) mv.onclick = () => { D.close(); levarPara('investigacao', 'o:' + chave(f.nome.replace(/\(.*?\)/g, ' ').trim())); };
+    const cp = D.querySelector<HTMLButtonElement>('#fi_cp');
+    if (cp) cp.onclick = async () => {
+      try { await navigator.clipboard.writeText(textoFicha(f)); cp.textContent = 'Ficha copiada'; avisar('Ficha copiada: cole nas notas da reunião ou no celular.'); }
+      catch { avisar('Não foi possível copiar a ficha.'); }
+    };
+  }
 
   async function atualizar(id: string, d: Partial<AlvoDoc>, aviso = '') {
     if (col) { try { await col.doc(id).update(d); } catch { avisar('Não foi possível salvar. Tente de novo.'); return false; } }
@@ -219,6 +286,7 @@ export function montar(root: HTMLElement): () => void {
     ${triagem ? `<div class="lc-box"><span class="note">${a.nota != null ? `Nota ${a.nota} · ${esc(a.notaMotivo || '')}` : 'A nota aparece na triagem de segunda.'}</span>
       <div class="acts"><button type="button" class="ghost sm" id="t_ab">Abordar esta semana</button><button type="button" class="ghost sm" id="t_mon">Monitorar 30 dias</button><select id="t_desc" aria-label="Descartar alvo com motivo" class="lc-desc"><option value="">Descartar…</option>${MOTIVOS_DESCARTE.map((m) => `<option>${m}</option>`).join('')}</select></div></div>` : ''}
     <div class="seg sm cp-etapas" role="group" aria-label="Etapa do alvo">${(ETAPAS as readonly string[]).map((e) => `<button type="button" data-et="${e}" aria-pressed="${(a.status || 'Mapeado') === e}">${e}</button>`).join('')}</div>
+    <details class="lc-box fi" open><summary><span class="lab">Ficha da conta</span> <span class="note">o que o Studio já sabe, com fonte</span></summary><div id="fi"><p class="note">Montando a ficha…</p></div></details>
     ${a.fonte ? `<p><a class="cn-f" href="${esc(a.fonte)}" target="_blank" rel="noopener">Fonte do alvo ↗<span class="sr"> (abre em nova aba)</span></a></p>` : ''}
     <div class="det fm">
       <div class="f"><label for="a_contato">Contato e cargo</label><input id="a_contato" data-campo="contato" value="${esc(a.contato || '')}"></div>
@@ -233,6 +301,8 @@ export function montar(root: HTMLElement): () => void {
     <div class="lc-box" id="pp"></div>
     <div class="dacts fim"><button type="button" class="ghost perigo" id="a_desc">Descartar este alvo</button></div>`, quem, '#cpX');
     $('#cpX').onclick = () => D.close();
+    fichaDe = a; ficha = null;
+    ligarFicha(); desenharFicha();
     // triagem
     if (triagem) {
       $('#t_ab').onclick = async () => { const p2 = proximaSexta(); await atualizar(a.id, { triagem: 'Abordar', triadoEm: agora(), prazo: p2 }, `${a.nome}: abordar até ${dt(p2)}.`); };
@@ -265,6 +335,8 @@ ALVO: ${a.nome}${a.contato ? ' · contato: ' + a.contato : ''}
 PERFIL: ${p?.nome || a.perfil} · dor típica: ${p?.dor || '—'} · oferta de entrada: ${p?.entrada || '—'}
 GATILHO (por que agora): ${a.gatilho || 'não informado'}
 NOTAS DA EQUIPE: ${a.notas || '—'}
+O QUE O STUDIO SABE DA CONTA (fatos com fonte; use só o que ajuda a mensagem e nunca cite nomes de pessoas que não sejam o destinatário):
+${ficha ? textoFicha(ficha) : 'ficha ainda não carregada'}
 PROVAS QUE PODEM SER CITADAS (no máximo duas, as que mais encaixam):
 ${provas(C, a.perfil)}
 Regras: ${REGRA_CASO} Não invente fatos sobre o alvo além do que está acima; o que for suposição sobre o alvo, escreva como pergunta. A mensagem tem no máximo 90 palavras e termina com um pedido pequeno (15 minutos, ou mandar um KV para teste). Não escreva o link do site: o Studio acrescenta.
