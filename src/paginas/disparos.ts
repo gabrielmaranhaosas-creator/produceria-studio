@@ -10,7 +10,7 @@ import { montarGrafo, type MercadoBase, type MovimentoBase, type EmpresaMapa, ty
 import { montarUniverso, reacao, multiverso, ORIGEM, type PessoaInv, type OrgInv, type LigacaoInv } from '../lib/investigacao';
 import { perguntar, ErroIA } from '../lib/ia';
 import { destinos, impedimento, pedidoMensagem, htmlEmail, textoEmail, comSite, SITE, resumo, idBloqueio, PERSONA, LIMITE_LOTE, LIMITE_DIA, ENVIO_LIBERADO, levarPara, focoPendente, FOCO_MESA, situacaoDe, pendente, consultas, conferir, placar, type ContatoOrg, type Disparo, type Bloqueio, type Destino, type Situacao, type LinhaPlacar, type ThreadGmail } from '../lib/comercial';
-import { registrarContato, sugerirProximo, type Resultado } from '../lib/cadencia';
+import { emailVoltou, pediuParaSair, registrarContato, sugerirProximo, type Resultado } from '../lib/cadencia';
 import { mesmaEmpresa, slug } from '../lib/nomes';
 import type { Alvo, Caso } from '../lib/tipos';
 import { seletor, elDe, comId } from './dom';
@@ -223,7 +223,7 @@ export function montar(root: HTMLElement): () => void {
   /** Alvo ligado ao disparo: o do ponto no multiverso ou o da mesma empresa. */
   const alvoDe = (d: Disparo) => porId(d.no)?.alvo || alvos.find((a) => mesmaEmpresa(a.nome, d.org || d.nome));
   /** Registra o toque no alvo (a etapa avança pela mesma regra da Agenda); com `criar`, quem respondeu vira alvo. */
-  async function tocar(d: Disparo, r: Resultado, nota: string, criar: boolean) {
+  async function tocar(d: Disparo, r: Resultado, nota: string, criar: boolean, proximo?: { data: string; texto: string }) {
     if (!colAlvos) return;
     let al = alvoDe(d), novo = false;
     if (!al) {
@@ -232,7 +232,7 @@ export function montar(root: HTMLElement): () => void {
       al = { id: 'al-' + slug(nome), nome, perfil: d.tipoNo === 'agencia' ? 'independente' : 'inhouse', contato: d.org && d.org !== d.nome ? `${d.nome} <${d.para}>` : d.para, gatilho: `Respondeu ao e-mail da Mesa comercial: ${d.assunto}`, fonte: '', status: 'Abordado', origem: 'Mesa comercial', criadoEm: agora, etapas: { Abordado: (d.enviadoEm || d.em) } } as Alvo;
       novo = true;
     }
-    const sug = sugerirProximo(al, r);
+    const sug = proximo || sugerirProximo(al, r);
     const patch = registrarContato(al, { canal: 'E-mail', resultado: r, nota, proxima: sug.data, oQueFazer: sug.texto }, r === 'sem' ? d.enviadoEm || d.em : d.respostaEm || new Date().toISOString());
     try { if (novo) await colAlvos.doc(al.id).set({ ...al, ...patch } as Alvo); else await colAlvos.doc(al.id).update(patch); } catch { /* fica só o registro do disparo */ }
   }
@@ -272,7 +272,10 @@ export function montar(root: HTMLElement): () => void {
           if (depois === 'sair' || depois === 'voltou') {
             const bl: Bloqueio = { id: idBloqueio(d.para), email: d.para, motivo: depois === 'sair' ? 'respondeu pedindo para sair' : 'o e-mail voltou (endereço não entregue)', em: new Date().toISOString() };
             if (!bloqueios.some((b) => b.email.toLowerCase() === d.para.toLowerCase())) { bloqueios = [...bloqueios, bl]; try { await colBloq?.doc(bl.id).set(bl); } catch { /* fica na sessão */ } }
-            if (depois === 'sair') await tocar(d, 'nao', 'Pediu para não receber mais e-mails.', false);
+            if (depois === 'sair') await tocar(d, 'nao', 'Pediu para não receber mais e-mails.', false, pediuParaSair(d.para));
+            // e-mail que voltou para a cadência deste alvo até achar outro contato
+            const al = depois === 'voltou' ? alvoDe(d) : undefined;
+            if (al && colAlvos) { try { await colAlvos.doc(al.id).update(emailVoltou(al, d.para)); } catch { /* fica o bloqueio do endereço */ } }
           }
         }
       } catch (e) { erro = erroGmail(e).replace('o envio', 'a leitura').replace('Permita o envio', 'Permita a leitura'); break; }

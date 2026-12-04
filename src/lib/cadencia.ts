@@ -18,7 +18,26 @@ export function passos(a: Alvo): (PassoCadencia & { off: number })[] {
   return cad.map((p) => ({ ...p, off: +(String(p.dia || '').match(/\d+/) || [0])[0] }));
 }
 
-export const passoAtual = (a: Alvo) => passos(a)[(a.toques || []).length] || null;
+/** O toque teve resposta (respondeu, reunião, proposta ou sem interesse). "Sem resposta" e "Enviado" não contam. */
+export const teveResposta = (t: Toque) => /respond|reuni|proposta|interesse/i.test(t.resultado || '');
+/** A conversa começou: algum toque teve resposta. */
+export const conversou = (a: Alvo) => (a.toques || []).some(teveResposta);
+
+/** Passo da cadência que vem agora. Depois de qualquer resposta a cadência para: o próximo passo é o combinado na conversa. */
+export const passoAtual = (a: Alvo) => (conversou(a) ? null : passos(a)[(a.toques || []).length] || null);
+
+/** Sem cadência escrita, quantos toques sem resposta seguidos encerram a tentativa. */
+export const LIMITE_SEM_RESPOSTA = 3;
+export const PAUSA_DIAS = 90;
+export const TEXTO_ENCERRADA = 'Cadência encerrada sem resposta: parar os toques e retomar só com fato novo (sinal, caso ou pessoa nova)';
+
+/** Toques sem resposta seguidos no fim do histórico. */
+export function semRespostaSeguidos(a: Alvo): number {
+  const t = a.toques || [];
+  let n = 0;
+  for (let i = t.length - 1; i >= 0 && !teveResposta(t[i]); i--) n++;
+  return n;
+}
 
 /** Próximo toque sugerido depois de registrar um contato com o resultado dado. */
 export function sugerirProximo(a: Alvo, r: Resultado, referencia = hoje()): { data: string; texto: string } {
@@ -30,6 +49,8 @@ export function sugerirProximo(a: Alvo, r: Resultado, referencia = hoje()): { da
     if (d <= referencia) d = addUteis(referencia, 1);
     return { data: d, texto: cad[n].texto || '' };
   }
+  // cadência terminou (ou, sem cadência, chegou ao limite de toques sem resposta): para de insistir
+  if (r === 'sem' && (cad.length ? n >= cad.length : semRespostaSeguidos(a) + 1 >= LIMITE_SEM_RESPOSTA)) return { data: addDias(referencia, PAUSA_DIAS), texto: TEXTO_ENCERRADA };
   if (r === 'sem') return { data: addUteis(referencia, 5), texto: 'Novo toque: relembrar a proposta de 15 minutos' };
   if (r === 'resp') return { data: addUteis(referencia, 2), texto: 'Dar sequência à conversa' };
   if (r === 'reun') return { data: addUteis(referencia, 2), texto: 'Preparar a reunião: casos e tabela' };
@@ -66,6 +87,30 @@ export function registrarContato(
     status: nova,
     etapas,
     prazo: dados.proxima || a.prazo || null,
+  };
+}
+
+/** Onde o alvo está na cadência, em poucas palavras para a Agenda ('' sem cadência ou já em conversa). */
+export function estadoCadencia(a: Alvo): string {
+  if (a.proximoToque?.texto === TEXTO_ENCERRADA) return 'cadência encerrada sem resposta';
+  const cad = passos(a), n = (a.toques || []).length;
+  if (!cad.length) return '';
+  if (conversou(a)) return 'respondeu: cadência parada';
+  return cad.length && n < cad.length ? `toque ${n + 1} de ${cad.length} da cadência` : '';
+}
+
+/** Quem pediu para sair: o endereço fica bloqueado e a conta só volta por outro contato ou canal. */
+export function pediuParaSair(para: string, referencia = hoje()): { data: string; texto: string } {
+  return { data: addDias(referencia, PAUSA_DIAS), texto: `${para} pediu para não receber e-mails: retomar só por outro contato ou canal` };
+}
+
+/** O e-mail voltou: a cadência para até achar outro contato (não conta como toque, ninguém recebeu). */
+export function emailVoltou(a: Alvo, para: string, referencia = hoje()): Partial<Alvo> {
+  const data = addUteis(referencia, 1);
+  return {
+    proximoToque: { data, texto: `O e-mail para ${para} voltou: achar outro contato antes do próximo toque`, canal: a.proximoToque?.canal || '' },
+    prazo: data,
+    notas: [a.notas, `E-mail para ${para} voltou em ${dt(referencia)}`].filter(Boolean).join('\n'),
   };
 }
 
