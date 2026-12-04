@@ -11,6 +11,8 @@ import { SITE, type ContatoOrg, type Disparo, type EmailPub } from './comercial'
 import type { Caso } from './tipos';
 
 export interface Fato { texto: string; fonte?: string; data?: string }
+/** Uma porta de expansão: o fato, a conta ou pessoa por trás dele (para a Captação marcar quem já está lá). */
+export interface Porta extends Fato { tipo: 'conta' | 'agencia' | 'pessoa'; nome: string }
 export interface PessoaFicha { nome: string; cargo: string; nivel: Nivel; linkedin?: string; fonte?: string; ponte?: string }
 export interface ContratoFicha { orgao: string; objeto: string; valor?: number | null; fim?: string; link?: string }
 export interface Ficha {
@@ -20,10 +22,14 @@ export interface Ficha {
   historico: Fato[]; casos: CasoIndicado[]; agora: Fato[]; faltam: string[];
   /** serviços que a conta pede, pelo radar do Big Data */
   servicos: string[];
+  /** só para quem já é cliente: onde crescer dentro da conta (outras contas, outras agências, pessoas) */
+  crescer: Porta[];
 }
 export interface DadosFicha {
   grafo: Grafo; contatos?: ContatoOrg[]; disparos?: Disparo[]; casos?: Caso[]; contratos?: (ContratoFicha & { fornecedor: string })[];
   perfil?: string; hoje: string;
+  /** a conta já é cliente: a ficha traz onde crescer */
+  cliente?: boolean;
 }
 
 /** Janela do "por que agora": sinais dos últimos 120 dias. */
@@ -44,7 +50,7 @@ export function montarFicha(nome: string, d: DadosFicha): Ficha {
   const e: NoEmpresa | undefined = acharNo(d.grafo.empresas, nome);
   const a: NoAgencia | undefined = e ? undefined : acharNo(d.grafo.agencias, nome);
   const no = e || a;
-  const f: Ficha = { nome: no?.nome || nome, tipo: e ? 'empresa' : a ? 'agencia' : '', quem: [], ligacoes: [], pessoas: [], publico: [], contato: { emails: [] }, historico: [], casos: [], agora: [], faltam: [], servicos: e?.radar?.servicos || [] };
+  const f: Ficha = { nome: no?.nome || nome, tipo: e ? 'empresa' : a ? 'agencia' : '', quem: [], ligacoes: [], pessoas: [], publico: [], contato: { emails: [] }, historico: [], casos: [], agora: [], faltam: [], servicos: e?.radar?.servicos || [], crescer: [] };
   const recente = (data?: string) => !!data && /^\d{4}-\d{2}/.test(data) && dias(data, d.hoje) >= 0 && dias(data, d.hoje) <= JANELA_AGORA;
 
   // quem é
@@ -102,6 +108,28 @@ export function montarFicha(nome: string, d: DadosFicha): Ficha {
     agencias: e ? (e.ligacoes || []).map((l) => l.agencia) : a ? [a.nome] : [],
   }).slice(0, 2);
 
+  // expansão da carteira: só para quem já é cliente, com as portas mais recentes primeiro
+  if (d.cliente && no) {
+    const novas = lig.filter((l) => !/perd|sa[ií]|encerr|romp|deix/i.test(l.tipo || ''));
+    const vistos = new Set<string>();
+    for (const l of novas) {
+      const outro = e ? l.agencia : l.empresa;
+      if (!outro || vistos.has(chave(outro))) continue;
+      vistos.add(chave(outro));
+      const quando = l.data && !recente(l.data) ? ' (registro antigo: conferir se segue)' : '';
+      f.crescer.push(e
+        ? { tipo: 'agencia', nome: outro, texto: `${outro} também atende a marca${l.disciplina ? ` em ${l.disciplina}` : ''}${quando}: entrar pela agência`, fonte: l.fonte, data: l.data }
+        : { tipo: 'conta', nome: outro, texto: `Atende ${outro}${l.disciplina ? ` (${l.disciplina})` : ''}${quando}: levar a produção desta conta também`, fonte: l.fonte, data: l.data });
+    }
+    for (const p of pes) {
+      const nivel = nivelDe(p);
+      if (recente(p.data)) f.crescer.push({ tipo: 'pessoa', nome: p.nome, texto: `${p.nome} chegou como ${p.cargo}: apresentar a casa`, fonte: p.fonte, data: p.data });
+      else if (nivel === 'contrata') f.crescer.push({ tipo: 'pessoa', nome: p.nome, texto: `${p.nome}, ${p.cargo}, contrata produção: manter perto`, fonte: p.fonte });
+    }
+    f.crescer.sort((x, y) => (y.data || '').localeCompare(x.data || ''));
+    f.crescer = f.crescer.slice(0, 8);
+  }
+
   f.agora.sort((x, y) => (y.data || '').localeCompare(x.data || ''));
   f.agora = f.agora.slice(0, 4);
 
@@ -129,6 +157,7 @@ export function textoFicha(f: Ficha): string {
     bloco('Contas públicas', f.publico.map((x) => x.texto + fonte(x))),
     bloco('Contato', [...f.contato.emails.map((x) => `${x.email} (${x.tipo})`), f.contato.linkedin ? `LinkedIn: ${f.contato.linkedin}` : '', f.contato.site ? `Site: ${f.contato.site}` : ''].filter(Boolean)),
     bloco('Já falamos', f.historico.map((x) => x.texto + fonte(x))),
+    bloco('Onde crescer na conta', f.crescer.map((x) => x.texto + fonte(x))),
     bloco('Casos para levar', f.casos.map(({ caso: c, porque }) => `${c.titulo}${c.cliente ? ` (${c.cliente}${c.ano ? `, ${c.ano}` : ''})` : ''}${c.url ? ` · ${c.url}` : ''} · por que este: ${porque.join('; ')}`)),
     bloco('Falta', f.faltam),
     SITE,

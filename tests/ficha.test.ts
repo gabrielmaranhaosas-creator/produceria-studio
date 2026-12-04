@@ -67,4 +67,20 @@ describe('ficha de abordagem', () => {
     expect(g.tipo).toBe('');
     expect(g.faltam.length).toBe(4);
   });
+  it('só cliente ganha "onde crescer"', () => {
+    expect(f.crescer).toEqual([]);
+  });
+  it('cliente marca: outras agências e pessoas, a mais recente primeiro, sem a agência que perdeu', () => {
+    const g = montarFicha('Marca Teste', { grafo, hoje: HOJE, cliente: true });
+    expect(g.crescer.map((x) => [x.tipo, x.nome])).toEqual([['pessoa', 'Pessoa Produtora'], ['agencia', 'Agência Exemplo'], ['agencia', 'Agência Antiga']]);
+    expect(g.crescer[0].texto).toBe('Pessoa Produtora chegou como Coordenadora de produção: apresentar a casa');
+    expect(g.crescer[1].texto).toBe('Agência Exemplo também atende a marca em criação: entrar pela agência');
+    expect(g.crescer[2].texto).toBe('Agência Antiga também atende a marca (registro antigo: conferir se segue): entrar pela agência');
+    expect(textoFicha(g)).toContain('Onde crescer na conta\n- Pessoa Produtora chegou como Coordenadora de produção: apresentar a casa (28/11/2026)');
+  });
+  it('cliente agência: as contas que ela atende, e a conta perdida fica de fora', () => {
+    const g = montarFicha('Agência Exemplo', { grafo, hoje: HOJE, cliente: true });
+    expect(g.crescer.map((x) => [x.tipo, x.nome])).toEqual([['conta', 'Marca Teste']]);
+    expect(g.crescer[0].fonte).toBe('https://exemplo.test/conta');
+  });
 });
