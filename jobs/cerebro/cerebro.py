@@ -8,6 +8,7 @@ documentos prontos para o radar B2G do PRODUCER.IA Studio.
 Só usa a biblioteca padrão. Uso típico:
   python3 cerebro.py --perfil perfil.json --saida out --abertas --dias 3 --existentes ids.txt
   python3 cerebro.py --perfil perfil.json --saida out --repontuar docs_existentes/   (atualiza notas)
+  python3 cerebro.py --perfil perfil.json --saida out_prazos --prazos docs_existentes/   (confere prazos prorrogados)
 """
 from __future__ import annotations
 
@@ -96,6 +97,26 @@ def varrer(path: str, base: dict, modalidades: list[str], max_paginas: int, log,
 
 
 # ---------------------------------------------------------------- classificação e nota
+SEM_CNAE = "nenhuma das três empresas tem CNAE para esta atividade"
+DECIDIDA = "já decidida: a contratação direta foi autorizada e não recebe mais proposta"
+SEM_DISPUTA = "já decidida: contratação com fornecedor escolhido, sem disputa"
+
+
+def aceita_proposta(modalidade: str, fim, objeto: str = "", instrumento: str = "") -> str:
+    """'' quando ainda dá para participar; senão o motivo.
+    No PNCP, dispensa e inexigibilidade sem data de encerramento são 'Ato que autoriza a Contratação Direta':
+    o fornecedor já foi escolhido. Só 'Aviso de Contratação Direta' e 'Edital' abrem proposta.
+    Conferido em 01/12/2026 numa amostra de 400 publicações: as 338 sem data eram todas 'Ato que autoriza'."""
+    if "ato que autoriza" in norm(instrumento):
+        return DECIDIDA
+    m, t = norm(modalidade), norm(objeto)
+    if "inexigib" in m and not (fim and re.search(r"credenciamento|chamamento", t)):
+        return SEM_DISPUTA
+    if "dispensa" in m and not fim:
+        return DECIDIDA
+    return ""
+
+
 class Cerebro:
     """Critério do perfil:
     1. porta: o OBJETO precisa citar trabalho do hub (o texto complementar do PNCP não abre a porta);
@@ -104,7 +125,9 @@ class Cerebro:
     3. exclusões brandas (shows, decoração, locação de estrutura, agência, gráfica) cedem a uma porta forte
        (audiovisual, fotografia, transmissão) só
        quando aparece antes dela no objeto, isto é, quando o serviço é o assunto principal;
-    4. nota: craft, aderência pelo CNAE das empresas do hub, faixa de valor, prazo e recorrência, com redutores
+    4. habilitação: frente sem CNAE em nenhuma das três empresas fica fora; contratação direta já autorizada ou com
+       fornecedor escolhido também, porque não recebe proposta;
+    5. nota: craft, aderência pelo CNAE das empresas do hub, faixa de valor, prazo e recorrência, com redutores
        para objeto misto (serviço + item excluído), serviço presencial pequeno longe de São Paulo, valor abaixo
        de R$ 5 mil e contrato acima de R$ 10 mi."""
 
@@ -127,17 +150,26 @@ class Cerebro:
     def classificar(self, objeto: str):
         """devolve (frente, outras frentes, motivo de exclusão, alerta brando)"""
         t = norm(objeto)
-        achados, pos_forte = [], len(t)
+        achados, fortes = [], []
         for f in self.frentes:
             ms = [m for m in (rx.search(t) for rx in f["_rx"]) if m]
             if ms:
-                # frente com CNAE do hub vence empate com frente sem CNAE
-                achados.append((f["craft"] * (1 + 0.15 * min(len(ms) - 1, 3)) * (1.0 if f["entidades"] else 0.8), f))
+                # quanto mais padrões casam, mais a frente é o assunto; a posição da primeira citação desempata o condicionado
+                achados.append((f["craft"] * (1 + 0.15 * min(len(ms) - 1, 3)) * (1.0 if f["entidades"] else 0.8), f, min(m.start() for m in ms)))
                 if f.get("forte"):
-                    pos_forte = min(pos_forte, *(m.start() for m in ms))
+                    fortes.append((min(m.start() for m in ms), f["nome"]))
         if not achados:
             return None, [], "o objeto não cita trabalho do hub", ""
         achados.sort(key=lambda x: x[0], reverse=True)
+        # sem CNAE em nenhuma das três empresas não há como habilitar: só segue o que uma delas pode assinar
+        com_cnae = [a for a in achados if a[1]["entidades"]]
+        if not com_cnae:
+            return achados[0][1], [a[1]["nome"] for a in achados[1:3]], SEM_CNAE, ""
+        achados = com_cnae
+        # o serviço citado primeiro é o assunto principal: se ele só tem CNAE próximo, o objeto inteiro é condicionado
+        primeiro = min(achados, key=lambda a: a[2])
+        if primeiro[1].get("condicionada"):
+            achados = [primeiro] + [a for a in achados if a is not primeiro]
         frente, outras = achados[0][1], [a[1]["nome"] for a in achados[1:3]]
         principal = t[: self.assunto]
         for x in self.exc:
@@ -145,13 +177,14 @@ class Cerebro:
                 return frente, outras, x["nome"], ""
         # exclusão branda: cede só quando um serviço forte aparece ANTES dela no objeto (é o assunto principal)
         nomes = {a[1]["nome"] for a in achados}
-        brandas = [(m.start(), x["nome"]) for x in self.exc if x["tipo"] == "branda" and not self._exceto(x, nomes, t)
+        brandas = [(m.start(), x) for x in self.exc if x["tipo"] == "branda" and not self._exceto(x, nomes, t)
                    for m in [x["_rx"].search(t)] if m]
         if brandas:
-            pos, nome = min(brandas)
-            if pos <= pos_forte:
-                return frente, outras, nome, ""
-            return frente, outras, "", nome
+            brandas.sort(key=lambda b: b[0])
+            for pos, x in brandas:  # a exclusão pode não ceder a certas frentes (ex.: arte + confecção de placa é venda da placa)
+                if pos <= min((p for p, n in fortes if n not in x.get("nao_cede", [])), default=len(t)):
+                    return frente, outras, x["nome"], ""
+            return frente, outras, "", brandas[0][1]["nome"]
         # exceção com alerta: a frente segura o objeto no radar, mas a mistura pesa na nota (ex.: gráfica + comunicação visual)
         alertas = [x["nome"] for x in self.exc if x["tipo"] == "branda" and frente["nome"] in x["_alerta"] and self._exceto(x, nomes, t) and x["_rx"].search(t)]
         if alertas:
@@ -207,11 +240,12 @@ class Cerebro:
             return (0.9, f"serviço presencial em {uf}: some o deslocamento") if (not valor or valor < 30000) else (1.0, "")
         return (0.75 if valor else 0.85), f"serviço presencial em {uf}, longe de SP: deslocamento pesa num contrato pequeno"
 
-    def pontuar(self, objeto: str, valor, fim, modalidade: str, srp: bool, hoje: date, uf: str = ""):
+    def pontuar(self, objeto: str, valor, fim, modalidade: str, srp: bool, hoje: date, uf: str = "", instrumento: str = ""):
         """None = sem porta; {"score": 0, "fora": motivo} = excluído; senão a nota completa"""
         frente, outras, fora, branda = self.classificar(objeto)
         if not frente:
             return None
+        fora = fora or aceita_proposta(modalidade, fim, objeto, instrumento)
         if fora:
             return {"score": 0, "craft": 0, "frente": frente["nome"], "outrasFrentes": outras, "entidades": frente["entidades"],
                     "aderencia": "fora", "fora": fora, "motivo": f"fora do radar: {fora}"}
@@ -226,30 +260,30 @@ class Cerebro:
         if valor and valor > pt.get("teto", 1e7):
             fator *= 0.7  # contrato muito acima do porte de uma ME
         mod = norm(modalidade)
-        rec = 1.0 if (srp or any(k in mod for k in ("credenciamento", "chamada publica", "inexigibilidade"))) else 0.3
-        ader = 1.0 if frente["entidades"] else 0.4
+        rec = 1.0 if (srp or any(k in mod for k in ("credenciamento", "chamada publica"))) else 0.3
+        ader = 0.4 if frente.get("condicionada") else 1.0
         w = self.w
         bruto = (w["craft"] * frente["craft"] + w["aderencia"] * ader + w["valor"] * valor_b
                  + w["prazo"] * prazo_b + w["recorrencia"] * rec)
-        nota = round(bruto * fator)
+        # prioridade da casa: sobe no ranking, sem esconder os redutores de valor, prazo e mistura
+        nota = round(bruto * fator) + (self.p.get("bonus_prioridade", 0) if frente.get("prioritaria") else 0)
         motivos = [f"frente {frente['nome']} (craft {int(frente['craft'] * 100)})"]
-        if frente["entidades"]:
-            motivos.append("CNAE compatível: " + ", ".join(frente["entidades"]))
-        else:
-            motivos.append("nenhuma empresa do hub tem CNAE desta frente: confira a habilitação")
+        if frente.get("prioritaria"):
+            motivos.append("prioridade da casa")
+        motivos.append(("CNAE próximo, confira a habilitação no edital: " if frente.get("condicionada") else "CNAE compatível: ") + ", ".join(frente["entidades"]))
         if branda:
             motivos.append(f"atenção: o objeto também envolve {branda}")
         if srp:
             motivos.append("registro de preços: demanda recorrente por 12 meses")
         if rec == 1.0 and not srp:
-            motivos.append(f"{modalidade.lower()}: entrada sem disputa de preço")
+            motivos.append(f"{modalidade.lower()}: preço definido em edital")
         if dias is not None:
             motivos.append("prazo vencido" if dias < 0 else f"{dias} dia(s) para enviar proposta")
         motivos += [m for m in (alerta_valor, alerta_log) if m]
         return {
             "score": max(0, min(100, nota)), "craft": frente["craft"], "frente": frente["nome"],
-            "outrasFrentes": outras, "entidades": frente["entidades"], "fora": "",
-            "aderencia": "direta" if frente["entidades"] and frente["craft"] >= 0.6 and not branda else "condicionada",
+            "outrasFrentes": outras, "entidades": frente["entidades"], "fora": "", "prioridade": bool(frente.get("prioritaria")),
+            "aderencia": "direta" if not frente.get("condicionada") and not branda else "condicionada",
             "motivo": "; ".join(motivos),
         }
 
@@ -277,11 +311,90 @@ def para_doc(item: dict, nota: dict, hoje: date) -> tuple[str, dict]:
         "abertura": (item.get("dataAberturaProposta") or "")[:10] or None,
         "publicado": (item.get("dataPublicacaoPncp") or "")[:10] or None,
         "srp": bool(item.get("srp")),
+        "instrumento": item.get("tipoInstrumentoConvocatorioNome") or "",
         "frente": nota["frente"], "aderencia": nota["aderencia"], "entidades": nota["entidades"],
-        "score": nota["score"], "craft": nota["craft"], "motivo": nota["motivo"],
+        "score": nota["score"], "craft": nota["craft"], "motivo": nota["motivo"], "prioridade": nota.get("prioridade", False),
         "ref": controle, "url": url, "nota": "", "fonte": f"Cérebro · PNCP · {hoje.strftime('%d/%m/%Y')}",
         "carteira": False,
     }
+
+
+# ---------------------------------------------------------------- prazos prorrogados
+APAGA = {"__delete__": True}  # marca do ArtifactData para remover o campo
+REF = re.compile(r"^(\d{14})-1-(\d+)/(\d{4})$")
+
+
+def tocada(d: dict) -> bool:
+    """a equipe já decidiu ou anotou algo; o descarte automático por prazo não conta"""
+    auto = d.get("triagem") == "Descartar" and d.get("motivoDescarte") == "Prazo vencido"
+    return bool(d.get("carteira") or d.get("etapa") or d.get("decisao") or d.get("analise") or d.get("nota") or (d.get("triagem") and not auto))
+
+
+def conferir_prazo(cb: "Cerebro", d: dict, hoje: date, janela: int = 45, minimo: int = 45) -> bool:
+    """vale consultar no PNCP: do cérebro, no escopo, com prazo em aberto ou vencido há pouco"""
+    if not str(d.get("fonte", "")).startswith("Cérebro") or not REF.match(d.get("ref") or "") or not d.get("prazo"):
+        return False
+    if d["prazo"] < (hoje - timedelta(days=janela)).isoformat():
+        return False
+    if d.get("triagem") == "Descartar" and d.get("motivoDescarte") != "Prazo vencido":
+        return False  # descarte decidido pela equipe
+    if tocada(d):
+        return True
+    n = cb.pontuar(d.get("objeto", ""), d.get("valor"), (hoje + timedelta(days=10)).isoformat(), d.get("modalidade", ""), d.get("srp", False), hoje, d.get("uf", ""), d.get("instrumento", ""))
+    return bool(n and n["score"] >= minimo)
+
+
+def novo_prazo(cb: "Cerebro", d: dict, item: dict, hoje: date) -> dict | None:
+    """campos a gravar quando o PNCP mostra outro prazo, ou None. No que a equipe tocou, só o prazo muda."""
+    fim = (item.get("dataEncerramentoProposta") or "")[:10]
+    if not fim or fim == d.get("prazo") or str(item.get("situacaoCompraId") or "1") != "1":
+        return None
+    novo = {"prazo": fim, "prazoAnterior": d["prazo"], "prazoEm": hoje.isoformat()}
+    if tocada(d):
+        return novo
+    n = cb.pontuar(item.get("objetoCompra") or d.get("objeto", ""), item.get("valorTotalEstimado") or d.get("valor"), fim, d.get("modalidade", ""), d.get("srp", False), hoje, d.get("uf", ""),
+                   item.get("tipoInstrumentoConvocatorioNome") or d.get("instrumento", ""))
+    if n:
+        novo.update(score=n["score"], craft=n["craft"], motivo=n["motivo"], frenteCerebro=n["frente"])
+        if n["score"] > 0:
+            novo.update(aderencia=n["aderencia"], entidades=n["entidades"], prioridade=n["prioridade"])
+    if fim >= hoje.isoformat() and d.get("triagem"):
+        novo.update(triagem=APAGA, motivoDescarte=APAGA, triadoEm=APAGA)  # descarte automático: reabre
+    return novo
+
+
+def atualizar_prazos(cb: "Cerebro", pasta: str, saida: str, hoje: date, log, buscar=None) -> dict:
+    from concurrent.futures import ThreadPoolExecutor
+    buscar = buscar or (lambda c, a, s: get(f"/orgaos/{c}/compras/{a}/{s}", {}))
+    alvo = {}
+    for nome in sorted(os.listdir(pasta)):
+        if nome.startswith("pncp-") and nome.endswith(".json"):
+            d = json.load(open(os.path.join(pasta, nome), encoding="utf-8"))
+            if conferir_prazo(cb, d, hoje):
+                alvo[nome[:-5]] = d
+    log(f"Prazos: {len(alvo)} licitações a conferir")
+
+    def um(k):
+        c, s, a = REF.match(alvo[k]["ref"]).groups()
+        try:
+            return k, buscar(c, a, int(s))
+        except RuntimeError as e:
+            log(f"  {k}: {e}")
+            return k, None
+
+    docs, falhas, reabertas = {}, 0, 0
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        for k, it in ex.map(um, sorted(alvo, key=lambda x: alvo[x]["prazo"], reverse=True)):
+            if it is None:
+                falhas += 1
+                continue
+            n = novo_prazo(cb, alvo[k], it, hoje)
+            if n:
+                docs[k] = n
+                reabertas += "triagem" in n
+    nl = gravar_lotes(saida, docs, op="update")
+    return {"conferidas": len(alvo), "prazosMudados": len(docs), "reabertas": reabertas, "falhas": falhas, "lotes": nl,
+            "mudancas": [{"id": k, "de": v["prazoAnterior"], "para": v["prazo"], "orgao": alvo[k].get("orgao", "")} for k, v in docs.items()]}
 
 
 # ---------------------------------------------------------------- saída
@@ -312,6 +425,7 @@ def main():
     ap.add_argument("--existentes", help="arquivo com ids já presentes no radar, um por linha")
     ap.add_argument("--entrada", help="JSON local com itens no formato do PNCP (teste offline)")
     ap.add_argument("--repontuar", help="pasta com documentos do radar (<id>.json) para recalcular a nota")
+    ap.add_argument("--prazos", help="pasta com documentos do radar (<id>.json) para conferir no PNCP se o prazo mudou")
     a = ap.parse_args()
 
     perfil = json.load(open(a.perfil, encoding="utf-8"))
@@ -319,6 +433,10 @@ def main():
     hoje = datetime.now(BRT).date()
     log = lambda m: print(m, file=sys.stderr)
     os.makedirs(a.saida, exist_ok=True)
+
+    if a.prazos:
+        print(json.dumps(atualizar_prazos(cb, a.prazos, a.saida, hoje, log), ensure_ascii=False))
+        return
 
     if a.repontuar:
         docs = {}
@@ -328,7 +446,7 @@ def main():
             d = json.load(open(os.path.join(a.repontuar, nome), encoding="utf-8"))
             if not str(d.get("fonte", "")).startswith("Cérebro"):
                 continue  # registros da equipe ou do Atlas ficam como estão
-            n = cb.pontuar(d.get("objeto", ""), d.get("valor"), d.get("prazo"), d.get("modalidade", ""), d.get("srp", False), hoje, d.get("uf", ""))
+            n = cb.pontuar(d.get("objeto", ""), d.get("valor"), d.get("prazo"), d.get("modalidade", ""), d.get("srp", False), hoje, d.get("uf", ""), d.get("instrumento", ""))
             if not n or n["score"] == 0:
                 if d.get("carteira") or d.get("etapa") or d.get("decisao"):
                     continue  # a equipe já mexeu nesta licitação: não some do radar por mudança de critério
@@ -338,6 +456,8 @@ def main():
             novo = {"score": n["score"], "craft": n["craft"], "motivo": n["motivo"], "frenteCerebro": n["frente"]}
             if n["score"] > 0:
                 novo.update(aderencia=n["aderencia"], entidades=n["entidades"])
+                if n["prioridade"] or d.get("prioridade"):
+                    novo["prioridade"] = n["prioridade"]
             if all(d.get(k) == v for k, v in novo.items()):
                 continue
             docs[nome[:-5]] = novo
@@ -365,7 +485,7 @@ def main():
     vistos, docs, descartes = set(), {}, {"sem frente": 0, "abaixo da nota": 0, "já no radar": 0, "prazo vencido": 0}
     for it in brutos:
         nota = cb.pontuar(it.get("objetoCompra", ""), it.get("valorTotalEstimado"), it.get("dataEncerramentoProposta"),
-                          it.get("modalidadeNome", ""), bool(it.get("srp")), hoje, (it.get("unidadeOrgao") or {}).get("ufSigla", ""))
+                          it.get("modalidadeNome", ""), bool(it.get("srp")), hoje, (it.get("unidadeOrgao") or {}).get("ufSigla", ""), it.get("tipoInstrumentoConvocatorioNome") or "")
         if not nota:
             descartes["sem frente"] += 1
             continue

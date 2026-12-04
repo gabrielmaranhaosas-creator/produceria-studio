@@ -8,7 +8,9 @@ import { nomeProprio } from '../lib/arquivos';
 import { abrirDialogo, devolverFoco, type DialogoComRetorno } from '../componentes';
 import { ouvirHistorico, desfazerUltimo, refazerUltimo, podeDesfazer, podeRefazer } from '../lib/historico';
 import type { Montar } from '../paginas/dom';
-import { extrair, pdf, xlsx } from '../lib/saidas';
+import { extrair, pdf, xlsx, pedidoParecer, lerParecer, comParecer, type Parecer } from '../lib/saidas';
+import { perguntar, CONTEXTO } from '../lib/ia';
+const AJUDA_PARECER = 'O Claude lê os dados desta tela e escreve síntese, análise, diagnóstico, ações e decisões, sem inventar nada. Leva de 10 a 60 segundos. Sem marcar, sai só o que está na tela.';
 
 export interface Item { h: string; l: string; rotas: string[]; abas?: [string, string][] }
 export interface Nicho { id: string; l: string; d: string; home: string; itens: Item[] }
@@ -127,7 +129,7 @@ export function iniciarCasca(raiz: HTMLElement, paginas: Record<string, Montar>,
       <tr><th scope="row"><kbd>Ctrl</kbd> <kbd>K</kbd></th><td>Buscar ou ir para qualquer tela</td></tr>
       <tr><th scope="row"><kbd>Ctrl</kbd> <kbd>Z</kbd></th><td>Desfazer a última alteração (fora de um campo de texto)</td></tr>
       <tr><th scope="row"><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Z</kbd></th><td>Refazer</td></tr>
-      <tr><th scope="row">Voltar do navegador</th><td>Volta para a tela ou aba anterior</td></tr>
+      <tr><th scope="row">← Voltar <span class="muted">ou</span> <kbd>Alt</kbd> <kbd>←</kbd></th><td>Volta para a tela ou aba anterior. O botão fica no topo de toda tela e diz para onde volta</td></tr>
       <tr><th scope="row"><kbd>Esc</kbd></th><td>Fecha janela, busca ou menu</td></tr>
       <tr><th scope="row"><kbd>?</kbd></th><td>Mostra esta ajuda</td></tr>
     </tbody></table>
@@ -141,6 +143,9 @@ export function iniciarCasca(raiz: HTMLElement, paginas: Record<string, Montar>,
   const vistos = new Set<string>();
   const dados = { alvos: [] as Doc[], b2g: [] as Doc[], frentes: [] as Doc[], swot: [] as Doc[] };
   let achados: Achado[] = [], sel = 0, voltarFoco: HTMLElement | null = null;
+  const pilha: { h: string; t: string }[] = [];
+  let cacheParecer: { chave: string; p: Parecer; em: number } | null = null;
+  const comPar = () => { try { return localStorage.getItem('studio.parecer') !== '0'; } catch { return true; } };
   devolverFoco(D, () => $('#csAv'));
 
   function toast(t: string) { const el = $('#csToast'); el.textContent = t; el.hidden = false; if (toastT) clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, 3600); }
@@ -158,25 +163,45 @@ export function iniciarCasca(raiz: HTMLElement, paginas: Record<string, Montar>,
     if (rota === rotaAtual) return;
     rotaAtual = rota;
     try { if (typeof desmontar === 'function') desmontar(); } catch { /* a tela já saiu */ }
-    const cab = CABECALHOS[rota];
-    main.innerHTML = (item?.abas ? `<nav class="tabs cs-abas" aria-label="${esc(item.l)}">${item.abas.map(([h, l]) => `<a class="tab${h === rota ? ' on' : ''}" href="#${h}"${h === rota ? ' aria-current="page"' : ''}>${esc(l)}</a>`).join('')}</nav>` : '')
+    const cab = CABECALHOS[rota], titulo = cab?.t || (rota === 'sid' ? 'Alerta B2B do Sid' : '') || item?.l || 'Início';
+    if (pilha.length > 1 && pilha[pilha.length - 2].h === rota) pilha.pop(); else pilha.push({ h: rota, t: titulo });
+    if (pilha.length > 30) pilha.splice(0, pilha.length - 30);
+    const ant = pilha.length > 1 ? pilha[pilha.length - 2] : null, casa = rota === atual.home ? 'painel' : atual.home;
+    const volta = ant ? `<button type="button" class="cs-volta" id="csVolta" title="Voltar para ${esc(ant.t)} (Alt ←)"><span aria-hidden="true">←</span> Voltar<span class="cs-volta-t"> · ${esc(ant.t)}</span></button>`
+      : rota !== 'painel' ? `<a class="cs-volta" href="#${casa}"><span aria-hidden="true">←</span> ${casa === 'painel' ? 'Início' : `${esc(atual.l)} › ${esc(CABECALHOS[casa]?.t || atual.itens[0].l)}`}</a>` : '';
+    main.innerHTML = volta + (item?.abas ? `<nav class="tabs cs-abas" aria-label="${esc(item.l)}">${item.abas.map(([h, l]) => `<a class="tab${h === rota ? ' on' : ''}" href="#${h}"${h === rota ? ' aria-current="page"' : ''}>${esc(l)}</a>`).join('')}</nav>` : '')
       + (cab ? `<header class="page-head"><span class="eyebrow">${esc(cab.e)}</span><h1 class="d d-title">${esc(cab.t)}</h1><p class="lead measure muted">${esc(cab.d)}</p></header>` : '')
-      + '<div class="cs-exp" role="group" aria-label="Exportar esta tela"><span class="caption muted">O que está na tela, com os filtros</span><button type="button" class="chip" data-exp="pdf">PDF</button><button type="button" class="chip" data-exp="xlsx">Excel</button></div>'
+      + `<div class="cs-exp" role="group" aria-label="Relatório desta tela"><span class="caption muted">Relatório desta tela, com os filtros</span><label class="cs-par caption" title="${esc(AJUDA_PARECER)}"><input type="checkbox" id="csPar"${comPar() ? ' checked' : ''}> com parecer: análise, diagnóstico, ações e decisões</label><span class="cs-exp-b"><button type="button" class="chip" data-exp="pdf">PDF</button><button type="button" class="chip" data-exp="xlsx">Excel</button></span></div>`
       + '<div class="mc cn" id="csPag"></div>';
     const alvo = $('#csPag'), m = paginas[PAGINA[rota]];
     alvo.dataset.th = document.documentElement.getAttribute('data-theme') || '';
     try { desmontar = m ? m(alvo) : null; }
     catch (e) { console.error(e); alvo.innerHTML = '<div class="wrap"><div class="empty"><h2 class="d d-sub">Esta página não carregou</h2><p class="note">Recarregue o Studio. Se continuar, avise quem cuida do sistema.</p></div></div>'; }
     window.scrollTo(0, 0);
-    document.title = `${cab?.t || (rota === 'sid' ? 'Alerta B2B do Sid' : '') || atual.itens.find((i) => i.rotas.includes(rota))?.l || 'Início'} · PRODUCERia Studio`;
+    document.title = `${titulo} · PRODUCERia Studio`;
   }
 
   // ---------------------------------------------------------------- saídas: PDF e Excel do que está na tela
+  async function parecerDe(R: ReturnType<typeof extrair>): Promise<Parecer | null> {
+    const chave = rotaAtual + '|' + JSON.stringify(R);
+    if (cacheParecer && cacheParecer.chave === chave && Date.now() - cacheParecer.em < 15 * 6e4) return cacheParecer.p;
+    const p = lerParecer(await perguntar(pedidoParecer(R, CONTEXTO), { json: true, tier: 'complex' }));
+    if (p) cacheParecer = { chave, p, em: Date.now() };
+    return p;
+  }
   async function exportar(b: HTMLButtonElement, tipo: 'pdf' | 'xlsx') {
-    const R = { ...extrair(main), em: new Date(), versao: (window as { __studio?: { versao: string } }).__studio?.versao, endereco: '#' + rotaAtual };
+    const base = extrair(main);
+    let R: Parameters<typeof pdf>[0] = { ...base, em: new Date(), versao: (window as { __studio?: { versao: string } }).__studio?.versao, endereco: '#' + rotaAtual };
     if (!R.kpis.length && !R.blocos.some((x) => x.t !== 'secao')) { toast('Esta tela ainda não tem dados para exportar.'); return; }
-    b.disabled = true; const txt = b.textContent; b.textContent = 'Gerando…';
+    const botoes = [...main.querySelectorAll<HTMLButtonElement>('[data-exp]')];
+    botoes.forEach((x) => { x.disabled = true; }); const txt = b.textContent;
     try {
+      if ($<HTMLInputElement>('#csPar')?.checked) {
+        b.textContent = 'Analisando…';
+        try { const p = await parecerDe(base); if (p) R = comParecer({ ...R, parecer: p }); else toast('O parecer não veio completo; o relatório sai só com os dados.'); }
+        catch (e) { toast(((e as Error).message || 'Sem parecer agora.') + ' O relatório sai só com os dados.'); }
+      }
+      b.textContent = 'Gerando…';
       const d = (await window.claude?.use('downloads')) as { save(o: { filename: string; data: Uint8Array }): Promise<{ status?: string } | void> } | undefined;
       if (!d) { toast('Download disponível só com o Studio aberto no Claude.'); return; }
       const dados = tipo === 'pdf' ? await pdf(R) : await xlsx(R);
@@ -186,9 +211,10 @@ export function iniciarCasca(raiz: HTMLElement, paginas: Record<string, Montar>,
     } catch (e) {
       const c = (e as { code?: string })?.code;
       if (c !== 'declined') toast(c === 'rate_limited' ? 'Já há um download esperando confirmação.' : c === 'extension_not_enabled' || c === 'rejected_extension' ? 'Este formato não está liberado nesta janela.' : 'Não foi possível gerar o arquivo agora.');
-    } finally { b.disabled = false; b.textContent = txt; }
+    } finally { botoes.forEach((x) => { x.disabled = false; }); b.textContent = txt; }
   }
   main.addEventListener('click', (ev) => { const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-exp]'); if (b) exportar(b, b.dataset.exp as 'pdf' | 'xlsx'); });
+  main.addEventListener('change', (ev) => { const t = ev.target as HTMLInputElement; if (t.id === 'csPar') try { localStorage.setItem('studio.parecer', t.checked ? '1' : '0'); } catch { /* sem armazenamento */ } });
 
   // ---------------------------------------------------------------- avisos
   const naoLidos = () => avisos.filter((a) => String(a.em) > visto && (!a.para || !meuNome || a.para === meuNome)).length;
@@ -279,12 +305,14 @@ export function iniciarCasca(raiz: HTMLElement, paginas: Record<string, Montar>,
     if (t.closest('#csFechar')) { menu(false); $('#csMenu').focus(); return; }
     if (t.closest('#csBusca')) { paleta(true); return; }
     if (t.closest('#csAjB')) { ajuda(); return; }
+    if (t.closest('#csVolta')) { history.back(); return; }
     if (t.closest('#csAv')) abrirAvisos();
   });
   window.addEventListener('hashchange', navegar);
   window.addEventListener('keydown', (ev) => {
     const alvo = ev.target as HTMLElement, digitando = !!alvo && (alvo.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(alvo.tagName));
     if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'k') { ev.preventDefault(); paleta($('#csPal').hidden); }
+    else if (ev.altKey && ev.key === 'ArrowLeft' && !digitando && pilha.length > 1) { ev.preventDefault(); history.back(); }
     else if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'z' && !digitando) { ev.preventDefault(); voltar(ev.shiftKey); }
     else if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'y' && !digitando) { ev.preventDefault(); voltar(true); }
     else if (ev.key === '?' && !digitando && !ev.metaKey && !ev.ctrlKey) { ev.preventDefault(); ajuda(); }

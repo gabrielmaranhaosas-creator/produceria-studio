@@ -48,3 +48,12 @@
 .nichos-d{display:block;margin:-4px 0 4px}
 @media (max-width:980px){.mc .ini-lados{grid-template-columns:1fr}.mc .ini-lado-n .ini-k{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:560px){.mc .ini-lado-n .ini-k{grid-template-columns:1fr}}
+.mc .cs-volta,.cs-volta{display:inline-flex;align-items:center;gap:6px;margin:0 0 12px;padding:6px 12px 6px 8px;min-height:32px;border:1px solid var(--line-strong);border-radius:999px;background:var(--surface-000,transparent);color:var(--ink);font:500 13px/1.2 var(--font-text,inherit);text-decoration:none;cursor:pointer;max-width:100%}
+.cs-volta:hover{background:var(--surface-100)}
+.cs-volta:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.cs-volta-t{color:var(--ink-muted);font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+@media (max-width:560px){.cs-volta-t{display:none}}
+@media print{.cs-volta{display:none}}
+.cs-par{display:inline-flex;align-items:center;gap:6px;margin-right:4px;cursor:pointer}
+.cs-par input{accent-color:var(--ink);margin:0}
+.cs-exp-b{display:inline-flex;gap:8px;white-space:nowrap}

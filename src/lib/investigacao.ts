@@ -120,7 +120,17 @@ export interface NoU {
   extinta?: boolean; nivel?: Nivel; org?: string; fontes: string[]; recente?: string; alvo?: boolean;
   /** Dia (AAAA-MM-DD) em que a coleta diária gravou ou atualizou a pessoa. */
   chegou?: string;
+  /** Por que o ponto contrata produção gráfica hoje (filtro do multiverso); vazio quando não contrata. */
+  compraGrafica?: string;
 }
+/** Cargo ou área de quem contrata produção gráfica hoje: produtor gráfico, trade, PDV, visual merchandising, compras de material (texto já normalizado). */
+export const COMPRA_GRAFICA = /produ\w* grafic|producao grafica|comprador\w* (tecnico|grafic)|compras? (de )?(materia|comunica|marketing|grafic)|print (production|buyer)|art buyer|trade marketing|\btrade\b|\bpdv\b|mpdv|ponto de venda|visual merchand|merchandising|comunicacao visual|marketing de varejo|retail marketing|\bbtl\b/;
+/** Quem faz a peça (não quem contrata): designer, arte-final, retoque, ilustração, foto. */
+export const FAZ_A_PECA = /designer|arte ?final|artwork|retoc|retouch|ilustr|fotograf|photograph/;
+/** A casa é fornecedora de impressão (gráfica): não entra como quem contrata. */
+export const EH_GRAFICA = /grafic|impress|\bprint\b/;
+/** O que a casa diz de si que mostra compra de material gráfico (PDV, comunicação visual, embalagem). */
+export const COMPRA_GRAFICA_ORG = /\bpdv\b|ponto de venda|comunicacao visual|sinaliza|embalag|material grafico|materiais graficos/;
 export interface Aresta { a: string; b: string; rotulo: string; data?: string; fonte?: string }
 export interface Universo { nos: Map<string, NoU>; adj: Map<string, Aresta[]> }
 export interface OrgGrafo { k: string; nome: string; ligacoes: { empresa: string; agencia: string; disciplina?: string; tipo?: string; data?: string; fonte?: string }[]; fontes?: string[]; site?: string; linkedin?: string; grupo?: string; perfil?: string; setor?: string; ranking?: number | null; radar?: { criterios?: string[]; sinais?: { texto: string; data?: string; fonte?: string }[]; acao?: string } | null; nota?: string }
@@ -210,6 +220,23 @@ export function montarUniverso(d: {
   }
   // nota de cada ponto como possibilidade de negócio, com os fatos que a explicam
   const porNome = new Map([...d.agencias, ...d.empresas].map((o) => [idOrg(o.nome), o]));
+  // quem contrata produção gráfica: a pessoa pelo cargo de hoje (não quem faz a peça nem quem está numa gráfica);
+  // a casa por quem contrata lá, pelo que ela diz (PDV, comunicação visual) ou pelo encaixe de ponto de venda; gráfica é fornecedora e fica de fora
+  const grafica = (n?: NoU) => !!n && (n.tipo === 'agencia' || n.tipo === 'empresa') && EH_GRAFICA.test(norm(n.nome));
+  for (const p of outros) {
+    const t = norm(`${p.cargo || ''} ${p.area || ''}`), n = nos.get('p:' + p.id);
+    if (!n || !COMPRA_GRAFICA.test(t) || (FAZ_A_PECA.test(t) && !/produ\w* grafic|producao grafica/.test(t))) continue;
+    const casa = (adj.get(n.id) || []).find((a) => a.rotulo !== 'passou por' && nos.get(a.b)?.nome === n.org);
+    if (!grafica(casa && nos.get(casa.b))) n.compraGrafica = `Contrata produção gráfica: ${curto2(p.cargo || p.area || '', 60)}`;
+  }
+  for (const n of nos.values()) {
+    if ((n.tipo !== 'agencia' && n.tipo !== 'empresa') || grafica(n)) continue;
+    const o = porNome.get(n.id), x = inv(n.nome);
+    const gente = (adj.get(n.id) || []).filter((a) => a.rotulo !== 'passou por' && nos.get(a.b)?.tipo === 'pessoa' && nos.get(a.b)!.compraGrafica && nos.get(a.b)!.org === n.nome).map((a) => nos.get(a.b)!.nome);
+    if (gente.length) n.compraGrafica = `Quem contrata produção gráfica aqui: ${gente.slice(0, 3).join(', ')}${gente.length > 3 ? ` e mais ${gente.length - 3}` : ''}`;
+    else if (COMPRA_GRAFICA_ORG.test(norm(`${x?.nota || ''} ${x?.perfil || ''}`))) n.compraGrafica = 'Compra material gráfico (PDV, comunicação visual ou embalagem)';
+    else if (o?.radar?.criterios?.includes('varejo')) n.compraGrafica = 'Ponto de venda: compra material gráfico e de PDV';
+  }
   for (const n of nos.values()) {
     if (n.tipo === 'origem') continue;
     const viz = adj.get(n.id)!, F: string[] = []; let s = 10;
@@ -238,6 +265,7 @@ export function montarUniverso(d: {
       if (portas) { s += Math.min(15, portas * 5); F.push(`${portas} pessoa(s) que contratam produção`); }
       if (viz.some((a) => a.b === ORIGEM)) { s += 10; F.push('Já tem ponte com a PRODUCERIA'); }
     }
+    if (n.compraGrafica) F.push(n.compraGrafica);
     n.nota = Math.max(0, Math.min(100, s)); n.fatos = F;
   }
   return { nos, adj };

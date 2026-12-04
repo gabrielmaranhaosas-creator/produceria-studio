@@ -242,6 +242,12 @@
 .iv .iv-rd-leg i.em{background:var(--surface-200)}
 .iv .iv-rd-leg i.pe{width:7px;height:7px;border:0;background:var(--ink-muted)}
 .iv .iv-rd-leg i.ct{width:7px;height:7px;border:0;background:var(--ink)}
+.iv .iv-rd-leg i.pg{width:9px;height:9px;border-radius:2px;background:transparent}
+.iv .iv-rd-leg .iv-pg{margin-left:6px}
+.iv .iv-rd-leg .iv-pg[aria-pressed=false]{text-decoration:none;border-style:solid;opacity:1;color:var(--ink-muted)}
+.iv .iv-rd-leg .iv-pg[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--surface-100)}
+.iv .iv-rd-leg .iv-pg[aria-pressed=true] i.pg{border-color:var(--surface-100)}
+.iv .iv-rd-leg .iv-pg .num{font-weight:600}
 .iv .mv-n.oculto,.iv .mv-f.oculto{display:none}
 .iv .iv-rd.hov .mv-n:not(.hv){opacity:.16}
 .iv .iv-rd.hov .mv-f:not(.hv){opacity:.04}

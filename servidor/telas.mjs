@@ -1,0 +1,12 @@
+// Entrada e convite, na identidade do Studio: fundo preto, monocromático, sem depender de mais nada.
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+import { readFileSync } from 'node:fs';
+const LOGO = readFileSync(new URL('../src/casca/logo.svg', import.meta.url), 'utf8');
+const tela = (titulo, miolo) => `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${titulo} · PRODUCERia Studio</title><style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#000;color:#f2f1ec;font:16px/1.5 Arial,sans-serif;padding:24px 16px}
+main{width:100%;max-width:360px}.logo svg{width:180px;height:auto;display:block;margin-bottom:40px;fill:#f2f1ec;color:#f2f1ec}h1{font-size:22px;font-weight:400;margin:0 0 24px}
+label{display:block;font-size:13px;margin:16px 0 6px}input{width:100%;background:#000;color:#f2f1ec;border:1px solid #6b6a66;padding:12px;font:inherit}input:focus-visible,button:focus-visible{outline:2px solid #f2f1ec;outline-offset:2px}
+button{margin-top:24px;width:100%;background:#f2f1ec;color:#000;border:0;padding:13px;font:inherit;cursor:pointer}p{margin:0 0 8px;color:#c9c7c0}.aviso{border-left:3px solid #f2f1ec;padding-left:12px;color:#f2f1ec}</style></head><body><main><div class="logo">${LOGO}</div>${miolo}</main></body></html>`;
+const aviso = (t) => (t ? `<p class="aviso" role="alert">${esc(t)}</p>` : '');
+export const telaEntrar = (erro = '', email = '') => tela('Entrar', `<h1>Entrar no Studio</h1>${aviso(erro)}<form method="post" action="/entrar"><label for="e">E-mail</label><input id="e" name="email" type="email" autocomplete="username" required value="${esc(email)}"><label for="s">Senha</label><input id="s" name="senha" type="password" autocomplete="current-password" required><button>Entrar</button></form>`);
+export const telaConvite = (nome, email, erro = '') => tela('Criar senha', `<h1>${esc(nome)}, crie sua senha</h1><p>${esc(email)}</p>${aviso(erro)}<form method="post"><input type="hidden" autocomplete="username" value="${esc(email)}"><label for="s">Senha (10 caracteres ou mais)</label><input id="s" name="senha" type="password" autocomplete="new-password" minlength="10" required><label for="r">Repita a senha</label><input id="r" name="repete" type="password" autocomplete="new-password" minlength="10" required><button>Criar senha e entrar</button></form>`);

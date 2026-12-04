@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error módulo do Node, só nos testes
 import { inflateRawSync, inflateSync } from 'node:zlib';
-import { extrair, numero, tipar, xlsx, pdf, ansi, coluna, crc32, type Relatorio } from '../src/lib/saidas';
+import logoSvg from '../src/casca/logo.svg?raw';
+import { extrair, numero, tipar, xlsx, pdf, ansi, coluna, crc32, pedidoParecer, lerParecer, comParecer, type Relatorio } from '../src/lib/saidas';
 
 const R: Relatorio = {
   titulo: 'Semana comercial', olho: 'Comercial · Semana', descricao: 'Meta, previsão e o que travou.', filtros: ['Esta semana'],
@@ -59,6 +60,28 @@ describe('saídas do Studio', () => {
     expect(E.blocos[3]).toMatchObject({ itens: [{ titulo: 'Marca X', link: 'https://exemplo.com/' }] });
   });
 
+  it('na lista sem negrito, o título é o link que abre o item; nada é cortado no meio da palavra nem do endereço', () => {
+    const nome = 'Exemplo: um nome de arquivo bem comprido, com mais de noventa letras, para o corte cair no endereço (página do caso)';
+    document.body.innerHTML = `<main><h1>Biblioteca</h1><button class="chip" data-cat="Guia de marca" aria-pressed="true">Guia de marca</button><button class="chip" data-fcat="Outro" aria-pressed="true">Outro</button><ul class="vc-l">
+      <li><a href="https://exemplo.com/caso">${nome}<span class="sr"> (abre em nova aba)</span></a> <span class="note">Outro · filme: vimeo.com/123456789</span><button class="lnk perigo">Apagar</button></li>
+      <li>${'palavra '.repeat(14)}vimeo.com/987654321 fim</li><li>Uma nota curta <a href="https://exemplo.com/f">fonte</a></li></ul></main>`;
+    const E = extrair(document.querySelector('main')!), b = E.blocos[0];
+    expect(E.filtros).toEqual(['Outro']); // a escolha do tipo no envio não é filtro
+    expect(b.t === 'lista' && b.itens).toEqual([
+      { titulo: nome, detalhe: 'Outro · filme: vimeo.com/123456789', link: 'https://exemplo.com/caso' },
+      { titulo: 'palavra '.repeat(14).trim(), detalhe: 'vimeo.com/987654321 fim', link: undefined },
+      { titulo: 'Uma nota curta fonte', detalhe: '', link: 'https://exemplo.com/f' },
+    ]);
+  });
+
+  it('no quadro de indicador, rótulo, valor e nota quebram linha e saem inteiros', async () => {
+    const k = { rotulo: 'Um rótulo de indicador comprido demais para uma linha', valor: 'R$ 1.234.567.890,00 por ano', nota: 'base para desdobramento e reaproveitamento em todas as praças' };
+    const b = await pdf({ ...R, kpis: [k, k, k, k] }), t = new TextDecoder('latin1').decode(b);
+    const tudo = [...t.matchAll(/\/FlateDecode \/Length (\d+) >>\nstream\n/g)].map((m) => inflateSync(b.slice(m.index! + m[0].length, m.index! + m[0].length + Number(m[1]))).toString('latin1')).join('\n');
+    const escrito = [...tudo.matchAll(/\(([^)]*)\) Tj/g)].map((m) => m[1]).join(' ');
+    for (const w of [k.rotulo.toUpperCase(), k.valor, k.nota].join(' ').split(' ')) expect(escrito.split(' ').filter((x) => x === w).length, w).toBeGreaterThanOrEqual(4);
+  });
+
   it('gera um .xlsx válido: resumo, uma aba por bloco, valores tipados, totais e links', async () => {
     const z = unzip(await xlsx(R));
     expect(Object.keys(z)).toContain('xl/workbook.xml');
@@ -85,9 +108,63 @@ describe('saídas do Studio', () => {
     expect(t).toContain('/Outlines');
     const fluxos = [...t.matchAll(/\/FlateDecode \/Length (\d+) >>\nstream\n/g)].map((m) => inflateSync(b.slice(m.index! + m[0].length, m.index! + m[0].length + Number(m[1]))).toString('latin1'));
     const tudo = fluxos.join('\n') + t;
-    expect(tudo).toContain('(PRODUCERIA)');
+    // o logo é o do topo do Studio, em vetor: um molde só, desenhado na capa e no rodapé; nunca digitado em Helvetica
+    const d = logoSvg.match(/ d="([^"]+)"/)![1], formas = d.split('Z').length - 1;
+    expect(d).toMatch(/^[MZ\d.\s-]+$/); // o PDF só converte retas
+    const molde = fluxos.find((f) => f.startsWith('179.9 203.1 m'))!;
+    expect(molde.match(/ m /g)).toHaveLength(formas);
+    expect(molde.match(/ h$/gm)).toHaveLength(formas);
+    expect(molde.endsWith('f*')).toBe(true);
+    expect(tudo.match(/\/Subtype \/Form /g)).toHaveLength(1);
+    expect(tudo.match(/\/L Do/g)).toHaveLength(2);
+    expect(tudo).not.toMatch(/\(PRODUCERIA[^)]*\) Tj/);
     expect(tudo).toContain('Filtros ativos: Esta semana');
     expect(tudo).toContain('(1 / 1)');
     expect(tudo).not.toMatch(/1 0 0 rg|0\.72 0\.15/); // nada de vermelho
+  });
+});
+
+describe('parecer da Produceria nos relatórios', () => {
+  const bruto = {
+    sintese: 'Previsão de R$ 16.000,00 com 12 de 25 contatos.',
+    analise: [{ ponto: 'Metade da meta', evidencia: '12 de 25', base: 'confirmado' }, { ponto: '', evidencia: 'sem ponto' }],
+    diagnostico: [{ tema: 'Ritmo', situacao: 'Forte', porque: 'x' }, { tema: 'Perdas por preço', situacao: 'critico', porque: '2 perdas' }],
+    acoes: [{ prioridade: 'baixa', acao: 'Revisar tabela', porque: 'preço' }, { prioridade: 'Alta', acao: 'Ligar para os 2 em proposta', responsavel: '', prazo: 'esta semana', porque: 'R$ 10.000,00' }],
+    decisoes: [{ decisao: 'Dar desconto?', opcoes: 'sim / não', recomendacao: 'não', ate: '' }],
+  };
+
+  it('o pedido leva os dados da tela, a separação dos lados e a regra de não inventar', () => {
+    const t = pedidoParecer(R, 'CONTEXTO');
+    expect(t).toContain('Tela: Comercial · Semana › Semana comercial');
+    expect(t).toContain('- Contatos: 12 de 25 (meta da semana)');
+    expect(t).toContain('Proposta | 2 | R$ 10.000,00');
+    expect(t).toContain('Privado (marcas e agências) e Público');
+    expect(t).toMatch(/nunca invente data/);
+  });
+
+  it('confere a resposta: normaliza rótulos, ordena por prioridade e gravidade, preenche "a definir"', () => {
+    const P = lerParecer(bruto)!;
+    expect(P.analise).toEqual([{ ponto: 'Metade da meta', evidencia: '12 de 25', base: 'CONFIRMADO' }]);
+    expect(P.diagnostico.map((d) => d.situacao)).toEqual(['Crítico', 'Forte']);
+    expect(P.acoes.map((a) => a.prioridade)).toEqual(['Alta', 'Baixa']);
+    expect(P.acoes[0].responsavel).toBe('a definir');
+    expect(P.decisoes[0].ate).toBe('a definir');
+    expect(lerParecer('texto solto')).toBeNull();
+    expect(lerParecer({ analise: [] })).toBeNull();
+  });
+
+  it('Excel e PDF saem com síntese, análise, diagnóstico, ações e decisões antes dos dados', async () => {
+    const C = comParecer({ ...R, parecer: lerParecer(bruto)! });
+    expect(C.blocos.slice(0, 6).map((b) => ('titulo' in b ? b.titulo : ''))).toEqual(['Parecer da Produceria', 'Análise', 'Diagnóstico', 'Ações', 'Decisões', 'Dados da tela']);
+    const z = unzip(await xlsx(C)), wb = z['xl/workbook.xml'];
+    expect([...wb.matchAll(/name="([^"]+)"/g)].map((m) => m[1]).slice(0, 5)).toEqual(['Resumo', 'Análise', 'Diagnóstico', 'Ações', 'Decisões']);
+    expect(z['xl/worksheets/sheet1.xml']).toContain('Previsão de R$ 16.000,00');
+    expect(z['xl/worksheets/sheet1.xml']).toContain('PRODUCERIA');
+    expect(z['xl/worksheets/sheet4.xml']).toContain('Ligar para os 2 em proposta');
+    expect(z['xl/worksheets/sheet4.xml']).toContain('<tabColor rgb="FF000000"/>');
+    expect(z['xl/worksheets/sheet4.xml']).toContain('orientation="landscape"');
+    const b = await pdf(C), txt = new TextDecoder('latin1').decode(b);
+    expect(txt.startsWith('%PDF-1.4')).toBe(true);
+    expect(comParecer(R)).toBe(R);
   });
 });

@@ -157,8 +157,17 @@ writeFileSync('dist/legado.html', html);
   const fontes = legado.match(/@font-face\{[^}]*\}/g) || [];
   if (fontes.length !== 4) throw new Error(`Esperava 4 fontes no legado, achei ${fontes.length}.`);
   const reset = `<style>${enxuto(readFileSync('src/estilos/reset.css', 'utf8'))}</style>`;
-  const studio = `<style>${fontes.join('')}${enxuto(readFileSync('src/estilos/studio.css', 'utf8'))}</style>`;
-  const pagina = (mods) => {
+  // O itálico da ABC Whyte (46 KB) só aparece em etiquetas: no claude.ai ele sai da página e vai ao lado, como arquivo
+  // (dist/fontes), carregado quando a tela usa. As outras três e a cópia de consulta seguem embutidas.
+  const ITALICO = 'fontes/abc-whyte-italico.woff2';
+  const italica = fontes.filter((f) => /font-style:italic/.test(f));
+  if (italica.length !== 1) throw new Error(`Esperava 1 fonte itálica no legado, achei ${italica.length}.`);
+  mkdirSync('dist/fontes', { recursive: true });
+  writeFileSync('dist/' + ITALICO, Buffer.from(italica[0].match(/base64,([^)"']+)/)[1], 'base64'));
+  const fontesClaude = fontes.map((f) => (f === italica[0] ? f.replace(/url\([^)]*\)/, `url(${ITALICO})`) : f));
+  const css = enxuto(readFileSync('src/estilos/studio.css', 'utf8'));
+  const pagina = (mods, fs) => {
+    const studio = `<style>${fs.join('')}${css}</style>`;
     const p = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">${reset}<title>PRODUCERia Studio</title><meta name="claude:viewport-fit-sides" content="cover">${studio}</head>`
       + `<body><a class="sr pular" href="#conteudo">Pular para o conteúdo</a><div id="root" data-casca="propria"></div><script type="module" data-studio="modulos">${mods}</script></body></html>`;
     if (/<script(?![^>]*data-studio)/i.test(p.replace(mods, ''))) throw new Error('O Studio novo não deve ter outro script além dos módulos.');
@@ -167,16 +176,16 @@ writeFileSync('dist/legado.html', html);
   // Studio publicado no claude.ai: build enxuto (sem os arquivos dos plugins, que ficam no banco) e minificado de
   // verdade (o modo biblioteca do Vite não tira espaços). A revisão de compartilhamento do claude.ai recusa página
   // grande demais: em 17/11, 826 KB e 885 KB passaram; 1.055 KB e 1.218 KB foram recusados.
-  const enxutos = transformSync(readFileSync('dist/enxuto/studio-modulos.js', 'utf8'), { minify: true, format: 'esm', target: 'es2022' }).code;
+  const enxutos = transformSync(readFileSync('dist/enxuto/studio-modulos.js', 'utf8'), { minify: true, format: 'esm', target: 'es2022', charset: 'utf8' }).code;
   if (/<\/script/i.test(enxutos)) throw new Error('O pacote enxuto contém "</script".');
-  const studioClaude = pagina(enxutos);
+  const studioClaude = pagina(enxutos, fontesClaude);
   // 880 KB: abaixo dos 885 KB que passaram em 17/11, com folga.
   const LIMITE = 880 * 1024;
   if (Buffer.byteLength(studioClaude) > LIMITE) throw new Error(`dist/index.html com ${(Buffer.byteLength(studioClaude) / 1024).toFixed(0)} KB passa de 880 KB: o compartilhamento do claude.ai recusa. Enxugue antes de publicar.`);
   writeFileSync('dist/index.html', studioClaude);
   const kit = documentosDoBanco();
   // A cópia de consulta (fora do claude.ai, sem limite) leva o pacote completo, com os arquivos dos plugins.
-  const novo = pagina(modulos);
+  const novo = pagina(modulos, fontes);
   // Modo consulta (fora do claude.ai): o mesmo Studio com um banco só leitura e uma faixa no topo. Servido por
   // consulta/server.mjs, atrás de senha. O script entra antes dos módulos e define window.claude.
   const runtime = readFileSync('scripts/consulta-runtime.js', 'utf8');
@@ -185,5 +194,9 @@ writeFileSync('dist/legado.html', html);
   const consulta = novo.replace('</head>', () => `${faixa}<title>PRODUCERia Studio · consulta</title></head>`).replace('<title>PRODUCERia Studio</title>', '')
     .replace('<script type="module" data-studio="modulos">', () => `<script data-studio="consulta">${runtime}</script><script type="module" data-studio="modulos">`);
   writeFileSync('dist/consulta.html', consulta);
+  // Studio próprio (servidor/), fora do claude.ai: a mesma página, com gravação, IA e arquivos atendidos pelo servidor.
+  const proprio = readFileSync('scripts/studio-runtime.js', 'utf8');
+  if (/<\/script/i.test(proprio)) throw new Error('studio-runtime.js contém "</script".');
+  writeFileSync('dist/studio.html', novo.replace('<script type="module" data-studio="modulos">', () => `<script data-studio="proprio">${proprio}</script><script type="module" data-studio="modulos">`));
   console.log(`dist/index.html: ${(Buffer.byteLength(studioClaude) / 1024).toFixed(0)} KB (limite 880) · ${kit.length} arquivos dos plugins em dist/kit-banco para a coleção kit_plugins · dist/consulta.html: ${(consulta.length / 1024).toFixed(0)} KB · dist/legado.html: ${(html.length / 1024).toFixed(0)} KB de reserva`);
 }

@@ -3,9 +3,14 @@ import { esc, int, brl, dt } from '../lib/formato';
 import { hoje, addDias } from '../lib/datas';
 import { chave } from '../lib/nomes';
 import { ETAPAS } from '../lib/prioridade';
-import { banco, type Colecao } from '../lib/db';
+import { banco, lerBase, type Colecao } from '../lib/db';
+import { montarGrafo, type MercadoBase, type MovimentoBase, type EmpresaMapa, type AgenciaMapa, type PessoaMapa, type Grafo } from '../lib/grafo';
+import { montarFicha, porqueAgora, textoFicha, type Ficha, type Fato, type ContratoFicha } from '../lib/ficha';
+import type { ContatoOrg, Disparo } from '../lib/comercial';
 import { perguntar, ErroIA } from '../lib/ia';
 import { buscar, calcular, itemDe, rotulo, SERVICOS, type ItemProposta } from '../lib/servicos';
+import { casosDaProposta, linhaCaso, ordenarCasos, REGRA_CASO } from '../lib/casos';
+import { comSite, levarPara, SITE } from '../lib/comercial';
 import type { Alvo, Caso } from '../lib/tipos';
 import { seletor, comId, abaNoEndereco, type Dialogo } from './dom';
 import { vazio, abrirDialogo, devolverFoco, confirmarNoBotao, barras, contar, painel, irPara, barrasFaceta, filtrarFacetas, etiquetasFiltro, cliqueFaceta, type Facetas } from '../componentes';
@@ -31,7 +36,11 @@ const ATRACAO = [
 export const MOTIVOS_DESCARTE = ['Sem fit de perfil', 'Tem produção própria', 'Sem contato acessível', 'Momento errado', 'Conflito com cliente', 'Outro'];
 
 const HUB = 'a PRODUCERIA, hub de produção e craft em São Paulo e Miami (arte-final, retoque, adaptação de campanhas, motion, edição, HTML, produção gráfica, comunicação visual, mídia exterior OOH/DOOH, produção audiovisual e fotografia; não trabalha com eventos)';
-const PROVAS = 'Ouro em Industry Craft no Cannes Lions 2019 ("Black Box", com a JWT, crédito de print production); base em Miami desde 2020, com a Produceria Miami em parceria com a CHICOOH+ para OOH/DOOH no exterior desde jan/2025 (case Broto Legal em Londres, final da FIFA Women\'s Champions Cup, fev/2026); projeto e desenvolvimento da ação "Raspe Seus Dados" (GUT para Mercado Livre, mar/2026); hub de três empresas (criação, produções, digitais); núcleos de produção offline e online com arte-final, retoque, revisão, motion, edição e HTML; pré-checagem e relatório de craft com rodadas e ajustes registrados.';
+const CASA = 'base em Miami desde 2020, com a Produceria Miami em parceria com a CHICOOH+ para OOH/DOOH no exterior desde jan/2025 (case Broto Legal em Londres, final da FIFA Women\'s Champions Cup, fev/2026); hub de três empresas (criação, produções, digitais); núcleos de produção offline e online com arte-final, retoque, revisão, motion, edição e HTML; pré-checagem e relatório de craft com rodadas e ajustes registrados.';
+/** Enquanto os Casos não carregam (ou sem banco), as provas que a casa já citava. */
+const PROVAS_BASE = 'Ouro em Industry Craft no Cannes Lions 2019 ("Black Box", com a JWT, crédito de print production); projeto e desenvolvimento da ação "Raspe Seus Dados" (GUT para Mercado Livre, mar/2026)';
+/** Provas que o texto pode citar: todos os Casos, os que encaixam no alvo primeiro, e os fatos da casa. */
+export const provas = (casos: Caso[], perfil?: string) => (casos.length ? ordenarCasos(casos, perfil).map((c) => `- ${linhaCaso(c)}`).join('\n') : `- ${PROVAS_BASE}`) + `\n- A casa: ${CASA}`;
 
 export interface Abordagem { insight: string; angulo: string; mensagem: string; cadencia: { dia: string; canal: string; texto: string }[]; pergunta: string; em: string }
 export interface Proposta { itens: ItemProposta[]; rodadas: number; parcelas: number; validade: number; texto: string; em: string }
@@ -80,9 +89,73 @@ export function montar(root: HTMLElement): () => void {
   aba = abas.inicial;
   const avisar = (t: string) => { $('#cpLive').textContent = t; };
   const D = $<Dialogo>('#cpD');
-  D.addEventListener('close', () => render());
+  D.addEventListener('close', () => { fichaDe = null; ficha = null; render(); });
   devolverFoco(D, () => (ultimoAberto && root.querySelector<HTMLElement>(`[data-abre="${CSS.escape(ultimoAberto)}"]`)) || $<HTMLElement>('#cpA [aria-selected=true]'));
   const existe = (nome: string) => A.some((a) => chave(a.nome) === chave(nome));
+
+  // ---------------------------------------------------------------- ficha da conta (lida só quando um alvo abre)
+  const FI = { ligado: false, mercado: null as MercadoBase | null, contratos: [] as (ContratoFicha & { fornecedor: string })[], movs: [] as MovimentoBase[], emp: [] as EmpresaMapa[], ags: [] as AgenciaMapa[], pes: [] as PessoaMapa[], contatos: [] as ContatoOrg[], disparos: [] as Disparo[] };
+  let grafo: Grafo | null = null, fichaDe: AlvoDoc | null = null, ficha: Ficha | null = null, tFi = 0;
+  const mudouFicha = () => { grafo = null; clearTimeout(tFi); tFi = window.setTimeout(desenharFicha, 120); };
+  function ligarFicha() {
+    if (FI.ligado) return;
+    FI.ligado = true;
+    lerBase<MercadoBase>('mercado').then((m) => { FI.mercado = m; mudouFicha(); }).catch(() => {});
+    lerBase<{ contratos?: (ContratoFicha & { fornecedor: string })[] }>('vencedores').then((v) => { FI.contratos = v.contratos || []; mudouFicha(); }).catch(() => {});
+    banco().then((b) => {
+      if (!b) return mudouFicha();
+      const sub = <T>(nome: string, f: (l: T[]) => void) => offs.push(b.collection<T>(nome).onSnapshot((x) => { f(x.docs.map(comId) as T[]); mudouFicha(); }, () => {}));
+      sub<MovimentoBase>('movimentos', (l) => { FI.movs = l; });
+      sub<EmpresaMapa>('mapa_empresas', (l) => { FI.emp = l; });
+      sub<AgenciaMapa>('mapa_agencias', (l) => { FI.ags = l; });
+      sub<PessoaMapa>('mapa_pessoas', (l) => { FI.pes = l; });
+      sub<ContatoOrg>('contatos', (l) => { FI.contatos = l; });
+      sub<Disparo>('disparos', (l) => { FI.disparos = l; });
+    });
+    mudouFicha();
+  }
+  const fonteLink = (x: Fato) => `${x.data ? ` <span class="note num">${dt(x.data)}</span>` : ''}${x.fonte && /^https:\/\//.test(x.fonte) ? ` <a class="cn-f" href="${esc(x.fonte)}" target="_blank" rel="noopener">fonte ↗<span class="sr"> (abre em nova aba)</span></a>` : ''}`;
+  const listaFatos = (t: string, L: Fato[]) => (L.length ? `<div class="fi-s"><span class="lab">${t}</span><ul>${L.map((x) => `<li>${esc(x.texto)}${fonteLink(x)}</li>`).join('')}</ul></div>` : '');
+  function fichaHTML(f: Ficha, a: AlvoDoc): string {
+    const ext = (u: string, t: string) => (/^https:\/\//.test(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)} ↗<span class="sr"> (abre em nova aba)</span></a>` : '');
+    const rot: Record<string, string> = { contrata: 'contrata produção', aprova: 'aprova', lidera: 'liderança' };
+    const pq = porqueAgora(f);
+    return `${f.agora.length ? `<div class="fi-agora"><span class="lab">Por que agora</span><ul>${f.agora.map((x) => `<li>${esc(x.texto)}${fonteLink(x)}</li>`).join('')}</ul>${pq && pq !== (a.gatilho || '') ? '<button type="button" class="ghost sm" id="fi_pq">Usar o primeiro como "Por que agora"</button>' : ''}</div>` : ''}
+    <div class="fi-g">
+      ${listaFatos('Quem é', f.quem)}
+      ${listaFatos(f.tipo === 'agencia' ? 'Contas que atende' : 'Agências', f.ligacoes)}
+      ${f.pessoas.length ? `<div class="fi-s"><span class="lab">Quem decide</span><ul>${f.pessoas.map((p) => `<li><b>${esc(p.nome)}</b>, ${esc(p.cargo)} <span class="tag">${rot[p.nivel]}</span>${p.ponte ? ' <span class="tag ok">ponte com a casa</span>' : ''}${p.linkedin ? ` ${ext(p.linkedin, 'LinkedIn')}` : ''}${p.fonte ? fonteLink({ texto: '', fonte: p.fonte }) : ''}</li>`).join('')}</ul></div>` : ''}
+      ${listaFatos('Contas públicas', f.publico)}
+      ${f.contato.emails.length || f.contato.linkedin || f.contato.site ? `<div class="fi-s"><span class="lab">Contato publicado</span><ul>${f.contato.emails.map((e) => `<li><a href="mailto:${esc(e.email)}">${esc(e.email)}</a> <span class="note">${esc(e.tipo)}</span>${fonteLink({ texto: '', fonte: e.fonte })}</li>`).join('')}${f.contato.linkedin ? `<li>${ext(f.contato.linkedin, 'LinkedIn da conta')}</li>` : ''}${f.contato.site ? `<li>${ext(f.contato.site, 'Site')}</li>` : ''}</ul></div>` : ''}
+      ${listaFatos('Já falamos', f.historico)}
+      ${f.casos.length ? `<div class="fi-s"><span class="lab">Casos para levar</span><ul>${f.casos.map((c) => `<li>${c.url ? ext(c.url, c.titulo) : esc(c.titulo)}${c.cliente ? ` <span class="note">${esc(c.cliente)}${c.ano ? `, ${esc(c.ano)}` : ''}</span>` : ''}</li>`).join('')}</ul></div>` : ''}
+    </div>
+    ${f.faltam.length ? `<div class="fi-s fi-falta"><span class="lab">Falta para abordar bem</span><ul>${f.faltam.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
+    <div class="acts"><button type="button" class="ghost sm" id="fi_cp">Copiar ficha</button><button type="button" class="ghost sm" id="fi_mv">Abrir no multiverso</button></div>`;
+  }
+  function desenharFicha() {
+    const el = D.querySelector<HTMLElement>('#fi');
+    if (!el || !fichaDe || !D.open) return;
+    const a = fichaDe;
+    grafo ||= montarGrafo({ mercado: FI.mercado, movimentos: FI.movs, empresas: FI.emp, agencias: FI.ags, pessoas: FI.pes });
+    ficha = montarFicha(a.nome, { grafo, contatos: FI.contatos, disparos: FI.disparos, casos: C, contratos: FI.contratos, perfil: a.perfil, hoje: hoje() });
+    el.innerHTML = fichaHTML(ficha, a);
+    const f = ficha;
+    const pq = D.querySelector<HTMLButtonElement>('#fi_pq');
+    if (pq) pq.onclick = async () => {
+      const v = porqueAgora(f), inp = D.querySelector<HTMLInputElement>('#a_gat');
+      if (inp) inp.value = v;
+      a.gatilho = v;
+      if (await atualizar(a.id, { gatilho: v }, 'Por que agora preenchido pela ficha.')) pq.remove();
+    };
+    const mv = D.querySelector<HTMLButtonElement>('#fi_mv');
+    if (mv) mv.onclick = () => { D.close(); levarPara('investigacao', 'o:' + chave(f.nome.replace(/\(.*?\)/g, ' ').trim())); };
+    const cp = D.querySelector<HTMLButtonElement>('#fi_cp');
+    if (cp) cp.onclick = async () => {
+      try { await navigator.clipboard.writeText(textoFicha(f)); cp.textContent = 'Ficha copiada'; avisar('Ficha copiada: cole nas notas da reunião ou no celular.'); }
+      catch { avisar('Não foi possível copiar a ficha.'); }
+    };
+  }
 
   async function atualizar(id: string, d: Partial<AlvoDoc>, aviso = '') {
     if (col) { try { await col.doc(id).update(d); } catch { avisar('Não foi possível salvar. Tente de novo.'); return false; } }
@@ -213,6 +286,7 @@ export function montar(root: HTMLElement): () => void {
     ${triagem ? `<div class="lc-box"><span class="note">${a.nota != null ? `Nota ${a.nota} · ${esc(a.notaMotivo || '')}` : 'A nota aparece na triagem de segunda.'}</span>
       <div class="acts"><button type="button" class="ghost sm" id="t_ab">Abordar esta semana</button><button type="button" class="ghost sm" id="t_mon">Monitorar 30 dias</button><select id="t_desc" aria-label="Descartar alvo com motivo" class="lc-desc"><option value="">Descartar…</option>${MOTIVOS_DESCARTE.map((m) => `<option>${m}</option>`).join('')}</select></div></div>` : ''}
     <div class="seg sm cp-etapas" role="group" aria-label="Etapa do alvo">${(ETAPAS as readonly string[]).map((e) => `<button type="button" data-et="${e}" aria-pressed="${(a.status || 'Mapeado') === e}">${e}</button>`).join('')}</div>
+    <details class="lc-box fi" open><summary><span class="lab">Ficha da conta</span> <span class="note">o que o Studio já sabe, com fonte</span></summary><div id="fi"><p class="note">Montando a ficha…</p></div></details>
     ${a.fonte ? `<p><a class="cn-f" href="${esc(a.fonte)}" target="_blank" rel="noopener">Fonte do alvo ↗<span class="sr"> (abre em nova aba)</span></a></p>` : ''}
     <div class="det fm">
       <div class="f"><label for="a_contato">Contato e cargo</label><input id="a_contato" data-campo="contato" value="${esc(a.contato || '')}"></div>
@@ -227,6 +301,8 @@ export function montar(root: HTMLElement): () => void {
     <div class="lc-box" id="pp"></div>
     <div class="dacts fim"><button type="button" class="ghost perigo" id="a_desc">Descartar este alvo</button></div>`, quem, '#cpX');
     $('#cpX').onclick = () => D.close();
+    fichaDe = a; ficha = null;
+    ligarFicha(); desenharFicha();
     // triagem
     if (triagem) {
       $('#t_ab').onclick = async () => { const p2 = proximaSexta(); await atualizar(a.id, { triagem: 'Abordar', triadoEm: agora(), prazo: p2 }, `${a.nome}: abordar até ${dt(p2)}.`); };
@@ -259,8 +335,11 @@ ALVO: ${a.nome}${a.contato ? ' · contato: ' + a.contato : ''}
 PERFIL: ${p?.nome || a.perfil} · dor típica: ${p?.dor || '—'} · oferta de entrada: ${p?.entrada || '—'}
 GATILHO (por que agora): ${a.gatilho || 'não informado'}
 NOTAS DA EQUIPE: ${a.notas || '—'}
-PROVAS QUE PODEM SER CITADAS: ${PROVAS}
-Regras: não invente fatos sobre o alvo além do que está acima; o que for suposição sobre o alvo, escreva como pergunta. A mensagem tem no máximo 90 palavras e termina com um pedido pequeno (15 minutos, ou mandar um KV para teste).
+O QUE O STUDIO SABE DA CONTA (fatos com fonte; use só o que ajuda a mensagem e nunca cite nomes de pessoas que não sejam o destinatário):
+${ficha ? textoFicha(ficha) : 'ficha ainda não carregada'}
+PROVAS QUE PODEM SER CITADAS (no máximo duas, as que mais encaixam):
+${provas(C, a.perfil)}
+Regras: ${REGRA_CASO} Não invente fatos sobre o alvo além do que está acima; o que for suposição sobre o alvo, escreva como pergunta. A mensagem tem no máximo 90 palavras e termina com um pedido pequeno (15 minutos, ou mandar um KV para teste). Não escreva o link do site: o Studio acrescenta.
 Responda só com JSON: {"insight": "1 frase: o que provavelmente dói para eles agora", "angulo": "1 frase: por que a Produceria e não outra", "mensagem": "texto pronto para LinkedIn ou e-mail", "cadencia": [{"dia": "D0", "canal": "LinkedIn|E-mail|Telefone", "texto": "resumo do toque"}, {"dia": "D+4", "canal": "", "texto": ""}, {"dia": "D+10", "canal": "", "texto": ""}], "pergunta": "1 pergunta de descoberta para a primeira conversa"}`, { json: true })) as Partial<Abordagem> | null;
         if (!r || typeof r !== 'object' || !r.mensagem) throw new ErroIA('A resposta não trouxe a mensagem. Tente de novo.');
         const ab: Abordagem = { insight: String(r.insight || ''), angulo: String(r.angulo || ''), mensagem: String(r.mensagem), pergunta: String(r.pergunta || ''),
@@ -286,14 +365,14 @@ Responda só com JSON: {"insight": "1 frase: o que provavelmente dói para eles 
     const ab = a.abordagem;
     if (!ab) return '<p class="note">Preencha o porquê de agora e as notas: a abordagem fica melhor com contexto real.</p>';
     return `<div class="lc-box"><p><b>Insight:</b> ${esc(ab.insight)}</p><p><b>Ângulo:</b> ${esc(ab.angulo)}</p><p><b>Pergunta de descoberta:</b> ${esc(ab.pergunta)}</p></div>
-    <div class="lc-box"><p class="lc-pre" id="ab_msg">${esc(ab.mensagem)}</p><div class="acts"><button type="button" class="sm" id="ab_cp">Copiar mensagem</button>${['Mapeado', 'Pesquisado'].includes(a.status || 'Mapeado') ? '<button type="button" class="ghost sm" id="ab_env">Já enviei → Abordado</button>' : ''}</div></div>
+    <div class="lc-box"><p class="lc-pre" id="ab_msg">${esc(comSite(ab.mensagem))}</p><div class="acts"><button type="button" class="sm" id="ab_cp">Copiar mensagem</button>${['Mapeado', 'Pesquisado'].includes(a.status || 'Mapeado') ? '<button type="button" class="ghost sm" id="ab_env">Já enviei → Abordado</button>' : ''}</div></div>
     ${ab.cadencia.length ? `<div class="tw"><table class="cp-cad"><thead><tr><th scope="col"><span class="th">Quando</span></th><th scope="col"><span class="th">Canal</span></th><th scope="col"><span class="th">Toque</span></th></tr></thead><tbody>${ab.cadencia.map((c) => `<tr><td class="num">${esc(c.dia)}</td><td>${esc(c.canal)}</td><td>${esc(c.texto)}</td></tr>`).join('')}</tbody></table></div>` : ''}
     <p class="note">Gerado em ${dt(ab.em)}. Revise antes de enviar: o Studio não envia mensagens.</p>`;
   }
   function ligarAbordagem(a: AlvoDoc) {
     const cp = D.querySelector<HTMLButtonElement>('#ab_cp');
     if (cp) cp.onclick = async () => {
-      try { await navigator.clipboard.writeText(a.abordagem!.mensagem); avisar('Mensagem copiada. O Studio não envia: cole no LinkedIn ou no e-mail.'); cp.textContent = 'Copiada'; }
+      try { await navigator.clipboard.writeText(comSite(a.abordagem!.mensagem)); avisar('Mensagem copiada. O Studio não envia: cole no LinkedIn ou no e-mail.'); cp.textContent = 'Copiada'; }
       catch { const r = document.createRange(); r.selectNodeContents($('#ab_msg')); const s = getSelection(); s?.removeAllRanges(); s?.addRange(r); avisar('Selecione o texto e copie.'); }
     };
     const env = D.querySelector<HTMLButtonElement>('#ab_env');
@@ -349,12 +428,12 @@ Responda só com JSON: {"insight": "1 frase: o que provavelmente dói para eles 
         bIA.disabled = true; bIA.textContent = 'Escrevendo…'; el.querySelector('#pp_e')!.textContent = '';
         try {
           const servs = pr.itens.map((i) => i.descricao).join(' ').toLowerCase();
-          const casos = C.map((c) => ({ c, s: ((c.perfis || []).includes(a.perfil || '') ? 2 : 0) + (c.servicos || []).filter((x) => servs.includes(x.toLowerCase().split('/')[0].slice(0, 6))).length }))
-            .filter((x) => x.s > 0).sort((x, y) => y.s - x.s).slice(0, 3)
-            .map(({ c }) => `${c.titulo} (${[c.cliente, c.agencia, c.ano].filter(Boolean).join(', ')}): ${c.resumo || ''}${c.resultado ? ' Resultado: ' + c.resultado : ''}`);
-          const txtIA = await perguntar(`Escreva o texto de uma proposta comercial de ${HUB}. Provas da casa: Ouro em Industry Craft no Cannes Lions 2019 com o case "Black Box"; OOH/DOOH internacional pela Produceria Miami com a CHICOOH+; projeto e desenvolvimento de "Raspe Seus Dados", GUT para Mercado Livre. Português do Brasil, tom direto e específico, sem jargão vazio.
+          const casos = casosDaProposta(C, a.perfil, servs).map(linhaCaso);
+          const txtIA = await perguntar(`Escreva o texto de uma proposta comercial de ${HUB}. Fatos da casa: ${CASA} Português do Brasil, tom direto e específico, sem jargão vazio.
 Cliente: ${a.nome}${a.contato ? ' (' + a.contato + ')' : ''}. Por que agora: ${a.gatilho || 'não informado'}. Notas: ${a.notas || '—'}.
-Casos da casa que podem ser citados (use até 3, só estes, sem inventar detalhes): ${casos.length ? casos.join(' | ') : 'nenhum caso cadastrado combina com este alvo'}.
+Casos da casa que podem ser citados (use até 3, só estes, sem inventar detalhes):
+${casos.length ? casos.map((c) => `- ${c}`).join('\n') : '- nenhum caso cadastrado combina com este alvo'}
+${REGRA_CASO}
 Serviços: ${pr.itens.map((i) => `${i.qtd}× ${i.descricao}${i.opcional ? ' (opcional)' : ''}`).join('; ')}.
 Escreva só três seções em markdown, sem valores (os valores entram numa tabela à parte): "## Entendimento" (2 a 3 frases sobre o desafio provável do cliente; o que for suposição, escreva como pergunta), "## Como a Produceria trabalha" (3 a 5 bullets: fluxo, pré-checagem antes do envio, rodadas contadas, relatório de craft) e "## Por que a Produceria" (2 a 3 frases com provas). Não invente clientes, números ou prêmios além dos citados.`, { aoEscrever: (t) => { const x = el.querySelector<HTMLTextAreaElement>('#pp_txt'); if (x) x.value = t; } });
           pr.texto = String(txtIA);
@@ -381,7 +460,7 @@ Escreva só três seções em markdown, sem valores (os valores entram numa tabe
     const brlC = (c: number) => brl(c / 100);
     const t = calcular(pr.itens), e = calcular(pr.itens.filter((i) => !i.opcional)), opc = pr.itens.some((i) => i.opcional);
     const linha = (x: { total: number }, r: string) => `**${r}: ${brlC(x.total)}**${pr.parcelas > 1 ? ` · em ${pr.parcelas}x de ${brlC(Math.ceil(x.total / pr.parcelas))}` : ''}`;
-    const md = [`# Proposta · ${a.nome}`, `PRODUCERIA · ${new Date().toLocaleDateString('pt-BR')}`, '', pr.texto || '', '', '## Escopo e investimento',
+    const md = [`# Proposta · ${a.nome}`, `PRODUCERIA · ${new Date().toLocaleDateString('pt-BR')} · ${SITE}`, '', pr.texto || '', '', '## Escopo e investimento',
       '| Serviço | Qtd. | Valor de referência | Desconto | Total |', '| --- | --- | --- | --- | --- |',
       ...pr.itens.map((i) => `| ${i.descricao}${i.opcional ? ' *(opcional)*' : ''} | ${String(i.qtd).replace('.', ',')} | ${brlC(i.unit)} | ${i.desconto ? i.desconto + '%' : '—'} | ${brlC(calcular([i]).total)} |`),
       '', opc ? linha(e, 'Escopo essencial') : '', linha(t, opc ? 'Escopo completo' : 'Total'), '', '## Condições',

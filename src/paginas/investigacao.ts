@@ -42,7 +42,7 @@ export function montar(root: HTMLElement): () => void {
  <div class="iv-mesa" id="ivMesa">
   <div class="iv-rd" id="ivRd" role="region" aria-label="Multiverso: o ponto de partida no centro, uma volta por ramificação"><svg class="iv-rd-s" id="ivRdS" role="group" aria-label="Pontos da reação"><g id="ivRdG"></g></svg>
    <div class="iv-rd-z" role="group" aria-label="Zoom"><button type="button" data-zoom="1.4" aria-label="Aproximar">+</button><button type="button" data-zoom="0.7" aria-label="Afastar">−</button><button type="button" data-zoom="0" aria-label="Ver a reação inteira">⌂</button></div>
-   <div class="iv-rd-leg" role="group" aria-label="Mostrar no mapa"><span class="iv-rd-lt">Mostrar</span><button type="button" data-tf="ag" aria-pressed="true"><i class="ag"></i>agências</button><button type="button" data-tf="em" aria-pressed="true"><i class="em"></i>anunciantes</button><button type="button" data-tf="pe" aria-pressed="true"><i class="pe"></i>pessoas</button><button type="button" data-tf="ct" aria-pressed="true"><i class="ct"></i>contratam produção</button></div>
+   <div class="iv-rd-leg" role="group" aria-label="Mostrar no mapa"><span class="iv-rd-lt">Mostrar</span><button type="button" data-tf="ag" aria-pressed="true"><i class="ag"></i>agências</button><button type="button" data-tf="em" aria-pressed="true"><i class="em"></i>anunciantes</button><button type="button" data-tf="pe" aria-pressed="true"><i class="pe"></i>pessoas</button><button type="button" data-tf="ct" aria-pressed="true"><i class="ct"></i>contratam produção</button><button type="button" class="iv-pg" id="ivPg" data-pg aria-pressed="false" title="Mostrar só quem contrata produção gráfica: pessoas pelo cargo (produtor gráfico, trade, PDV, visual merchandising), casas onde elas estão e marcas de ponto de venda. Gráficas são fornecedoras e ficam de fora."><i class="pg"></i>contratam produção gráfica <b class="num" id="ivPgN"></b></button></div>
    <div class="iv-tip" id="ivTip" role="tooltip" hidden></div></div>
   <div class="iv-rolo" id="ivRolo" tabindex="0" role="region" aria-label="Quadro da reação em cadeia, rola por dentro"><section class="iv-quadro" id="ivQd"></section></div>
   <aside class="iv-ficha" id="ivFi" aria-live="polite" aria-label="Dossiê do ponto escolhido"></aside>
@@ -83,6 +83,9 @@ export function montar(root: HTMLElement): () => void {
   const TIPOS_OFF = 'studio.iv.tipos';
   const tf = new Set<string>((() => { try { const v = JSON.parse(localStorage.getItem(TIPOS_OFF) || '[]'); return Array.isArray(v) ? v.map(String) : []; } catch { return []; } })());
   let contatos: ContatoOrg[] = [], pend = focoPendente(FOCO_MV), pendAte = Date.now() + 20000, hov = '';
+  // contratam produção gráfica: mostra só quem compra a atividade (a escolha fica guardada)
+  const PG = 'studio.iv.grafica';
+  let pgOn = (() => { try { return localStorage.getItem(PG) === '1'; } catch { return false; } })();
   const chaveTipo = (n: NoU) => (n.tipo === 'agencia' ? 'ag' : n.tipo === 'empresa' ? 'em' : n.tipo === 'pessoa' ? (n.nivel === 'contrata' ? 'ct' : 'pe') : '');
   const linkedinDe = (n: NoU) => n.fontes.find((u) => /linkedin\.com\/(in|company)\//i.test(u)) || (n.tipo !== 'pessoa' ? [...ags, ...emp].find((o) => o.nome === n.nome)?.linkedin : undefined) || contatoDaOrg(contatos, n.tipo === 'pessoa' ? undefined : n.nome)?.linkedin;
   /** E-mails publicados que alcançam o ponto: os da própria organização ou, para pessoa, os da empresa onde trabalha. */
@@ -221,7 +224,9 @@ export function montar(root: HTMLElement): () => void {
   function filtrar() {
     root.querySelectorAll<HTMLElement>('#ivRd [data-tf]').forEach((b) => b.setAttribute('aria-pressed', String(!tf.has(b.dataset.tf || ''))));
     const fora = new Set<string>();
-    root.querySelectorAll<SVGGElement>('#ivRdG .mv-n').forEach((g) => { const o = tf.has(g.dataset.t || '') && g.dataset.n !== sel; g.classList.toggle('oculto', o); if (o) fora.add(g.dataset.n || ''); });
+    const pg = $('#ivPg'); pg.setAttribute('aria-pressed', String(pgOn));
+    $('#ivPgN').textContent = String([...U.nos.values()].filter((n) => n.compraGrafica).length);
+    root.querySelectorAll<SVGGElement>('#ivRdG .mv-n').forEach((g) => { const id = g.dataset.n || '', o = (tf.has(g.dataset.t || '') || (pgOn && id !== ORIGEM && !no(id)?.compraGrafica)) && id !== sel; g.classList.toggle('oculto', o); if (o) fora.add(g.dataset.n || ''); });
     root.querySelectorAll<SVGPathElement>('#ivRdG .mv-f').forEach((f) => f.classList.toggle('oculto', fora.has(f.dataset.de || '') || fora.has(f.dataset.para || '')));
   }
   /** Passar o mouse num ponto: acende ele, os vizinhos e os fios, e mostra o cartão com quem é e como chegar. */
@@ -602,6 +607,7 @@ export function montar(root: HTMLElement): () => void {
     }
     const f = el.closest<HTMLElement>('[data-lf]'); if (f) { lf = f.dataset.lf || ''; lim = 10; $('#ivLF').querySelectorAll<HTMLElement>('[data-lf]').forEach((b) => b.setAttribute('aria-pressed', String(b === f))); radar(leads(U, R)); return; }
     const k = el.closest<HTMLElement>('[data-ab]'); if (k) { ab = Number(k.dataset.ab) || 1; marcarAb(); vk = 1; vx = 0; vy = 0; reabrir(); return; }
+    if (el.closest('[data-pg]')) { pgOn = !pgOn; try { localStorage.setItem(PG, pgOn ? '1' : '0'); } catch { /* sem armazenamento */ } filtrar(); rotulos(); $('#ivLive').textContent = pgOn ? 'Contratam produção gráfica: só eles no mapa' : 'Contratam produção gráfica: todos de volta ao mapa'; return; }
     const tb = el.closest<HTMLElement>('[data-tf]'); if (tb) { const t = tb.dataset.tf || ''; if (!tf.delete(t)) tf.add(t); guardarTipos(); filtrar(); rotulos(); $('#ivLive').textContent = `${tb.textContent?.trim()}: ${tf.has(t) ? 'escondidos' : 'no mapa'}`; return; }
     const em = el.closest<HTMLElement>('[data-mesa]'); if (em) { levarPara('disparos', em.dataset.mesa || ''); return; }
     const b = el.closest<HTMLElement>('[data-n]'); if (!b || !root.contains(b)) return;
