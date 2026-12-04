@@ -5,6 +5,7 @@ import {ETAPAS,ativo,devido,calibrar,prioridadeDoAlvo} from '../lib/prioridade';
 import {CANAIS,RESULTADOS,passoAtual,sugerirProximo,registrarContato,estadoCadencia,type Resultado} from '../lib/cadencia';
 import {banco,type Colecao} from '../lib/db';
 import type {Alvo} from '../lib/tipos';
+import {oQueConverte,situacaoDaLeitura} from '../lib/aprendizado';
 import {seletor,elDe,mensagem,comId,type Dialogo} from './dom';
 import {kpis,numero,irPara} from '../componentes';
 
@@ -40,7 +41,11 @@ function conversao(): string{const g: Record<string,Alvo[]>={};for(const a of A)
  <div class="tw" tabindex="0" role="region" aria-labelledby="h-conv"><table class="conv"><thead><tr><th scope="col">Origem</th><th scope="col" class="num">Alvos</th><th scope="col" class="num">Abordados</th><th scope="col" class="num">Conversa</th><th scope="col" class="num">Proposta</th><th scope="col" class="num">Cliente</th><th scope="col" class="num">Descartados</th></tr></thead><tbody>
  ${linhas.map(([o,L])=>`<tr><th scope="row">${esc(o)}</th><td class="num">${int(L.length)}</td>${cel(L,2)}${cel(L,3)}${cel(L,4)}${cel(L,5)}<td class="num">${int(L.filter(a=>/descart/i.test(a.triagem||'')).length)}</td></tr>`).join('')}
  <tr class="tot"><th scope="row">Total</th><td class="num">${int(tot.length)}</td>${cel(tot,2)}${cel(tot,3)}${cel(tot,4)}${cel(tot,5)}<td class="num">${int(tot.filter(a=>/descart/i.test(a.triagem||'')).length)}</td></tr></tbody></table></div>
- <p class="note">Percentuais sobre os alvos de cada origem. O tempo entre etapas começa a ser medido a partir de agora, a cada contato registrado aqui.</p>${tempos()}</section>`}
+ <p class="note">Percentuais sobre os alvos de cada origem. O tempo entre etapas começa a ser medido a partir de agora, a cada contato registrado aqui.</p>${tempos()}</section>${aprendido()}`}
+function aprendido(): string{const L=oQueConverte(A),aviso=situacaoDaLeitura(A);
+ return `<section class="p" aria-labelledby="h-apr"><div class="ph"><h2 class="d d-sub" id="h-apr">O que tem convertido</h2><span class="note">respostas dos alvos abordados, por origem, sinal, perfil e canal</span></div>
+ ${L.length?`<ul class="ag-apr">${L.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:`<p class="note">${esc(aviso||'Nenhuma diferença clara ainda: os grupos respondem parecido.')}</p>`}
+ <p class="note">Conta só o que foi registrado na agenda. Grupos com menos de 3 alvos abordados não entram. A ficha de cada alvo na Captação mostra as pistas que valem para ele.</p></section>`}
 function tempos(): string{const dif: [string,number][]=[];for(const a of A){const e=a.etapas||{};for(let k=2;k<ETAPAS.length;k++){const x=e[ETAPAS[k-1]],y=e[ETAPAS[k]];if(x&&y)dif.push([ETAPAS[k],(new Date(y).getTime()-new Date(x).getTime())/864e5])}}
  if(!dif.length)return '';const m: Record<string,number[]>={};for(const [k,v] of dif)(m[k]=m[k]||[]).push(v);
  return `<ul class="cn-fun">${Object.entries(m).map(([k,v])=>`<li><span>Dias até ${k}</span><b>${Math.round(v.reduce((s,x)=>s+x,0)/v.length)}</b></li>`).join('')}</ul>`}

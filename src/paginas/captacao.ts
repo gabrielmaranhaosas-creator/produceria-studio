@@ -10,6 +10,7 @@ import type { ContatoOrg, Disparo } from '../lib/comercial';
 import { perguntar, ErroIA } from '../lib/ia';
 import { buscar, calcular, itemDe, rotulo, SERVICOS, type ItemProposta } from '../lib/servicos';
 import { rascunhoProposta } from '../lib/proposta-rapida';
+import { pistasParaAlvo } from '../lib/aprendizado';
 import { casosDaProposta, linhaCaso, linhaIndicado, ordenarCasos, REGRA_CASO } from '../lib/casos';
 import { comSite, levarPara, SITE } from '../lib/comercial';
 import type { Alvo, Caso } from '../lib/tipos';
@@ -136,6 +137,7 @@ export function montar(root: HTMLElement): () => void {
       ${listaFatos('Já falamos', f.historico)}
       ${f.casos.length ? `<div class="fi-s"><span class="lab">Casos para levar</span><ul>${f.casos.map(({ caso: c, porque }) => `<li>${c.url ? ext(c.url, c.titulo) : esc(c.titulo)}${c.cliente ? ` <span class="note">${esc(c.cliente)}${c.ano ? `, ${esc(c.ano)}` : ''}</span>` : ''}<br><span class="note">Por que este: ${esc(porque.join('; '))}</span></li>`).join('')}</ul></div>` : ''}
     </div>
+    ${(() => { const P = pistasParaAlvo(a, A); return P.length ? `<div class="fi-s fi-apr"><span class="lab">O que o histórico diz</span><ul>${P.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''; })()}
     ${f.faltam.length ? `<div class="fi-s fi-falta"><span class="lab">Falta para abordar bem</span><ul>${f.faltam.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
     <div class="acts"><button type="button" class="ghost sm" id="fi_cp">Copiar ficha</button><button type="button" class="ghost sm" id="fi_mv">Abrir no multiverso</button></div>`;
   }
@@ -350,7 +352,7 @@ GATILHO (por que agora): ${a.gatilho || 'não informado'}
 NOTAS DA EQUIPE: ${a.notas || '—'}
 O QUE O STUDIO SABE DA CONTA (fatos com fonte; use só o que ajuda a mensagem e nunca cite nomes de pessoas que não sejam o destinatário):
 ${ficha ? textoFicha(ficha) : 'ficha ainda não carregada'}
-PROVAS QUE PODEM SER CITADAS (no máximo duas; se a ficha trouxe "Casos para levar", prefira esses e use o "por que este" para ligar o caso à conta em meia frase):
+${(() => { const P = pistasParaAlvo(a, A); return P.length ? `O QUE TEM FUNCIONADO EM ALVOS PARECIDOS (pelo histórico da agenda; use para escolher o canal do D0 e o ângulo, sem citar números na mensagem):\n${P.map((x) => '- ' + x).join('\n')}\n` : ''; })()}PROVAS QUE PODEM SER CITADAS (no máximo duas; se a ficha trouxe "Casos para levar", prefira esses e use o "por que este" para ligar o caso à conta em meia frase):
 ${provas(C, a.perfil)}
 Regras: ${REGRA_CASO} Não invente fatos sobre o alvo além do que está acima; o que for suposição sobre o alvo, escreva como pergunta. A mensagem tem no máximo 90 palavras e termina com um pedido pequeno (15 minutos, ou mandar um KV para teste). Não escreva o link do site: o Studio acrescenta.
 Responda só com JSON: {"insight": "1 frase: o que provavelmente dói para eles agora", "angulo": "1 frase: por que a Produceria e não outra", "mensagem": "texto pronto para LinkedIn ou e-mail", "cadencia": [{"dia": "D0", "canal": "LinkedIn|E-mail|Telefone", "texto": "resumo do toque"}, {"dia": "D+4", "canal": "", "texto": ""}, {"dia": "D+10", "canal": "", "texto": ""}], "pergunta": "1 pergunta de descoberta para a primeira conversa"}`, { json: true })) as Partial<Abordagem> | null;
