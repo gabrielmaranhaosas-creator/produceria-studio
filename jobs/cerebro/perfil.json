@@ -1,6 +1,6 @@
 {
-  "versao": "2026-11-17a",
-  "manifesto": "A PRODUCERIA disputa onde o craft decide: filme, fotografia, transmissão, som, conteúdo, direção de arte, comunicação visual e mídia exterior. Entra no radar só o que o próprio objeto da licitação pede. Gráfica em massa, agência de publicidade, shows, decoração e eventos ficam fora.",
+  "versao": "2026-12-01b",
+  "manifesto": "A PRODUCERIA tem como prioridade arte-finalização, retoque e tratamento de imagem (pré-impressão). Depois disputa filme, vídeo, fotografia, transmissão, som e conteúdo. Entra no radar só o que o próprio objeto pede, o que uma das três empresas pode assinar pelo CNAE e o que ainda aceita proposta. Confecção, impressão, instalação, locação e veiculação (outdoor, placa, fachada, letreiro, painel), agência de publicidade, shows, decoração e eventos ficam fora.",
   "modalidades": {
     "6": "Pregão - Eletrônico",
     "8": "Dispensa de Licitação",
@@ -69,6 +69,49 @@
   },
   "frentes": [
     {
+      "nome": "Arte-finalização, retoque e tratamento de imagem",
+      "craft": 1.0,
+      "forte": true,
+      "prioritaria": true,
+      "presencial": false,
+      "cnaes": [
+        "18.21-1-00"
+      ],
+      "porta": [
+        "\\bartes?[ -]?final(is|iza)?",
+        "arte-finaliza",
+        "finalizacao de (arte|artes|pecas graficas|arquivos)",
+        "pre-? ?impressao",
+        "fechamento de (arquivo|arte)",
+        "(tratamento|manipulacao) (digital )?de (imagens|fotos|fotografias|imagem)(?! (de satelite|medic|aerea|radiolog))",
+        "retoques? (digital|de (imagens?|fotos?|fotografias?)|fotograf)",
+        "(edicao e|captura e|edicao,) (tratamento|retoque)[^.;]{0,20}(fotos?|fotograf|imagens)",
+        "(desdobramento|adaptacao) de (pecas|artes?|campanha|layout|key visual|\\bkv\\b|materiais? grafico)",
+        "editoracao (eletronica|grafica)",
+        "provas? de (cor|impressao)"
+      ]
+    },
+    {
+      "nome": "Diagramação e design gráfico",
+      "craft": 0.8,
+      "forte": true,
+      "prioritaria": true,
+      "condicionada": true,
+      "presencial": false,
+      "cnaes": [
+        "18.21-1-00"
+      ],
+      "porta": [
+        "diagramac",
+      "\\beditoracao\\b(?! (eletronica|grafica|de videos?|de audio))",
+        "design(er)? grafico",
+        "projetos? graficos?(?! (de engenharia|arquitet))",
+        "criacao de (arte|artes|pecas|layout)",
+        "artes? (grafica|digita)",
+        "pecas graficas"
+      ]
+    },
+    {
       "nome": "Produção audiovisual e filmes",
       "craft": 1.0,
       "forte": true,
@@ -79,12 +122,12 @@
       ],
       "porta": [
         "producao (de )?(audio ?visual|audiovisuais)",
-        "servicos? audiovisua",
+        "servicos? (de )?(audio ?visua|filmage)",
         "(video|filme)s? (institucion|publicit|documenta|educativ|promociona)",
-        "producao de (videos?|filmes?)",
-        "documentari",
+        "producao de (videos?|filmes?|curta)",
+        "documentarios?\\b(?! (fiscal|contab))",
         "captacao (e edicao )?de (imagens|video|audio e video)",
-        "filmage",
+        "(?<!micro)filmage",
         "cinegraf",
         "pos-?producao (de video|audiovisual)",
         "edicao (de )?(video|audiovisual)",
@@ -92,8 +135,9 @@
         "animac(ao|oes) (2d|3d|grafica|digital)",
         "videoclipe",
         "webserie",
+        "videoaulas?",
         "gravacao(,| e) edicao",
-        "gravacao de (video|sess|program|spot|podcast)",
+        "gravacao de (video|sess|program|spot|podcast|aula)",
         "estudio de gravacao"
       ]
     },
@@ -143,13 +187,26 @@
         "63.19-4-00"
       ],
       "porta": [
-        "producao de conteudo",
-        "conteudos? (audiovisua|digita|multimidia|para (as )?(midias|redes))",
-        "gestao de (redes sociais|presenca digital)",
-        "redes sociais",
-        "campanha(s)? (publicitaria|institucional|educativa|de comunicacao)",
-        "comunicacao (institucional|digital)",
-        "marketing digital"
+        "(producao|criacao|desenvolvimento|elaboracao) de conteudos?(?! (programatic|curricular|didatic|de ensino))",
+        "conteudos? (audiovisua|multimidia)",
+        "conteudos? (digitais|digital)? ?para (as )?(midias|redes)"
+      ]
+    },
+    {
+      "nome": "Redes sociais e marketing digital",
+      "craft": 0.6,
+      "forte": false,
+      "presencial": false,
+      "condicionada": true,
+      "cnaes": [
+        "63.19-4-00"
+      ],
+      "porta": [
+        "(gestao|gerenciamento|administracao|alimentacao|monitoramento) d(e|as) (midias|redes) sociais",
+        "gestao de presenca digital",
+        "social media",
+        "marketing digital",
+        "comunicacao digital"
       ]
     },
     {
@@ -161,13 +218,14 @@
         "59.20-1-00"
       ],
       "porta": [
-        "spots?\\b",
+        "\\b(gravacao|producao|locucao|criacao)[^.;]{0,40}\\bspots?\\b(?! ?x\\b)",
+        "\\bspots? (institucion|publicit|de radio|para radio)",
         "jingle",
-        "trilha sonora",
-        "podcast",
+        "trilhas? sonora",
+        "\\bpodcast",
         "producao de audio",
         "locucao (de|para) (spot|video|vinheta|campanha)",
-        "vinheta"
+        "\\bvinhetas?\\b"
       ]
     },
     {
@@ -183,9 +241,7 @@
         "direcao (de arte|criativa)",
         "concepcao artistica",
         "identidade visual",
-        "design grafico",
-        "criacao de (marca|arte|pecas|layout)",
-        "projeto grafico"
+        "criacao de marca"
       ]
     },
     {
@@ -193,10 +249,7 @@
       "craft": 0.6,
       "forte": false,
       "presencial": true,
-      "cnaes": [
-        "18.21-1-00",
-        "18.22-9-99"
-      ],
+      "cnaes": [],
       "porta": [
         "comunicacao visual",
         "identificacao visual",
@@ -220,9 +273,7 @@
       "craft": 0.6,
       "forte": false,
       "presencial": false,
-      "cnaes": [
-        "63.19-4-00"
-      ],
+      "cnaes": [],
       "porta": [
         "midia exterior",
         "\\boutdoors?\\b",
@@ -265,7 +316,12 @@
         "por intermedio de .{0,20}agencia",
         "insercoes? de midia",
         "em jornal impresso",
-        "publicacoes? em jornal"
+        "publicacoes? em jornal",
+        "12\\.?232",
+        "(servicos? de )?publicidade e propaganda",
+        "servicos? de publicidade",
+        "concessionaria de radiodifusao",
+        "\\bebc\\b"
       ]
     },
     {
@@ -280,7 +336,13 @@
         "docencia",
         "mentoria",
         "workshop",
-        "(contratacao|realizacao|oferta) de (cursos?|treinamentos?)\\b"
+        "(contratacao|realizacao|oferta) de (cursos?|treinamentos?)\\b",
+        "\\bcursos\\b(?! de graduac)",
+        "oficinas?\\b",
+        "painelista",
+        "(participacao|inscricoes?) (no|em|de) (congresso|encontro|seminario|forum)",
+        "professor",
+        "instrutor"
       ]
     },
     {
@@ -312,7 +374,36 @@
         "direitos? de exibicao",
         "portal (da )?transparencia",
         "(desenvolvimento|manutencao|atualizacao).{0,40}(de |da )(site|pagina|portal)",
-        "solucao tecnologica"
+        "solucao tecnologica",
+        "plataforma (de|para|web|online|digital|integrada|tecnologica|streaming)",
+        "\\bwhats ?app",
+        "google workspace",
+        "\\btic\\b",
+        "tecnologia da informacao",
+        "provedor",
+        "link de (internet|dados)",
+        "internet (banda|fibra|via|dedicad)",
+        "fibra optica",
+        "hot ?spots?",
+        "telefonia",
+        "radiocomunicac",
+        "\\bdmr\\b",
+        "telas? interativa",
+        "(manutencao|suporte) (de |da |do |em |preventiva).{0,40}(rede|computador|equipament|sistema|camera)",
+        "base de dados",
+        "bancos? de dados",
+        "cftv",
+        "videomonitoramento",
+        "circuito fechado",
+        "monitoramento (por|de) (camera|imagens|video)",
+        "videoconferencia",
+        "plataformas digitais",
+        "aplicativos?\\b",
+        "fornecimento, instalacao e configuracao",
+        "manutencao e configuracao",
+        "solucao integrada",
+        "integracao de sistemas",
+        "votacao eletronica"
       ]
     },
     {
@@ -328,7 +419,17 @@
         "smart tv",
         "televisores?",
         "polegadas",
-        "\\bkits? (de )?(fotografia|filmagem|video|iluminacao)"
+        "\\bkits? (de )?(fotografia|filmagem|video|iluminacao)",
+        "\\bvant\\b",
+        "locacao de (drone|camera)",
+        "(fornecimento|compra|aquisicao) de (drone|kit)",
+        "kits? de equipamento",
+        "registro de precos para (eventual )?(fornecimento|aquisicao)",
+        "materia(l|is) permanente",
+        "^\\W*veiculo aereo nao tripulado",
+        "^\\W*drone\\b",
+        "camera fotografica",
+        "criacao de (studio|estudio)"
       ]
     },
     {
@@ -359,7 +460,14 @@
         "conforto termico",
         "controle solar",
         "insulfilm",
-        "peliculas? (de controle solar|refletiva|de seguranca)"
+        "peliculas? (de controle solar|refletiva|de seguranca)",
+        "topograf",
+        "aerofotogramet",
+        "fotogramet",
+        "levantamento planialt",
+        "microfilmag",
+        "digitalizacao de (documento|acervo)",
+        "poco artesiano"
       ]
     },
     {
@@ -375,7 +483,10 @@
         "coordenacao logistica",
         "(execucao|realizacao) d[ao] (corrida|maratona|caminhada)",
         "promotora (exclusiva )?do evento",
-        "planejamento, gerenciamento, organizacao"
+        "planejamento, gerenciamento, organizacao",
+        "organizacao, producao e execucao",
+        "comemorac(ao|oes) d[oae]s? \\d+ anos",
+        "execucao de eventos"
       ]
     },
     {
@@ -388,7 +499,9 @@
         "premiac(ao|oes) (de|a) (projetos|agentes|iniciativas)",
         "lei paulo gustavo",
         "aldir blanc",
-        "\\bpnab\\b"
+        "\\bpnab\\b",
+        "selecionar \\d+ fotos",
+        "participantes, por meio do registro fotograf"
       ]
     },
     {
@@ -426,7 +539,7 @@
         "acordo de cooperacao",
         "disponibilizacao de profissionais",
         "postos de trabalho",
-        "dedicacao exclusiva de mao de obra",
+        "(?<!sem )(?<!sem regime de )(?<!nao ha )dedicacao exclusiva de mao de obra", "\\bocr\\b", "global reporting initiative", "consultoria (tecnica )?(especializada )?em relatorios",
         "\\btriton\\b",
         "\\biptu\\b",
         "guias de (iptu|arrecadacao|recolhimento)",
@@ -458,7 +571,81 @@
         "apoio a gestao administrativa",
         "iluminacao para .{0,30}(lonas|empenas|fachadas|predios)",
         "patrocinio (de|ao|do|para) (evento|projeto|festival)",
-        "simulador"
+        "simulador",
+        "leiloeiro",
+        "leilao",
+        "apoio administrativo",
+        "doces\\b",
+        "\\bbolos?\\b",
+        "figurino",
+        "exibicao d[eo] (filme|documentario)",
+        "sessoes? de cinema",
+        "cinema itinerante",
+        "concurso (de|cultural de) fotografia",
+        "teleatendimento",
+        "call center",
+        "endoscop",
+        "radiograf",
+        "raio-?x",
+        "odontolog",
+        "histopatolog",
+        "microscop",
+        "exames?\\b",
+        "laborator",
+        "foto ?copia",
+        "fotograf[a-z]+ (3x4|para documento)",
+        "gerenciamento administrativo",
+        "(alocacao|fornecimento|cessao|locacao) de mao de obra",
+        "mao de obra (exclusiva|terceirizada)",
+        "gestao de usuarios",
+        "consultoria tecnica de natureza",
+        "planejamento da futura contratacao"
+      ]
+    },
+    {
+      "nome": "já tem fornecedor escolhido ou é parceria",
+      "tipo": "rigida",
+      "padroes": [
+        "\\bpatrocinio (de|ao?|do|para|institucional)\\b",
+        "adesao (a|as|parcial|total|carona)\\b.{0,30}\\batas?\\b",
+        "\\bcarona\\b",
+        "fundacao de apoio",
+        "termo de (colaboracao|fomento|execucao)",
+        "contratacao d[ao] (empresa|artista|professor|senhor|profissional) [a-z]+ [^,]{0,60}\\b(ltda|me|eireli|s/a)\\b",
+        "chamamento publico .{0,60}organizac(ao|oes) da sociedade civil",
+        "^\\W*patrocinio\\b",
+        "inscrit[ao] no cnpj",
+        "contratacao da fundacao",
+        "lei n?.? ?8\\.958",
+        "adesao ao projeto"
+      ]
+    },
+    {
+      "nome": "confecção, instalação ou locação de peça física",
+      "tipo": "branda",
+      "padroes": [
+        "confec(?!cao (e|,) impress)",
+        "fabricac",
+        "\\boutdoors?\\b",
+        "front ?light",
+        "back ?light",
+        "letreiro",
+        "\\bplacas?\\b",
+        "\\bplotage", "pape(l|is) de parede", "instalacao completa", "recorte e instalacao", "levantamento dimensional",
+        "adesiv",
+        "fachada",
+        "\\btotens?\\b",
+        "\\bacm\\b",
+        "\\blonas?\\b",
+        "comunicacao visual",
+        "sinalizacao",
+        "(fornecimento|montagem) e (instalacao|montagem)",
+        "instalacao de (equipamento|sistema|paine|tela|som|camera)",
+        "locacao de (tela|paine|totem|totens)"
+      ],
+      "nao_cede": [
+        "Arte-finalização, retoque e tratamento de imagem",
+        "Diagramação e design gráfico"
       ]
     },
     {
@@ -479,7 +666,15 @@
         "espetaculos?",
         "cronometragem",
         "mural artistico",
-        "pintura artistica"
+        "pintura artistica",
+        "festas?\\b",
+        "festival",
+        "festividade",
+        "feira\\b",
+        "rodeio",
+        "carnaval",
+        "sao joao",
+        "reveillon"
       ]
     },
     {
@@ -510,15 +705,10 @@
         "montagem de estrutura",
         "locacao de elementos",
         "locacao(,| e) (transporte|montagem)",
-        "montagem de cenario"
-      ],
-      "exceto": {
-        "frentes": [
-          "Mídia exterior OOH/DOOH",
-          "Comunicação visual e sinalização"
-        ],
-        "se": "midia exterior|outdoors? (publicit|de divulgac)|espaco publicitario|publicid|divulgac|fachada|letreiro|\\btotens?\\b|\\bacm\\b|comunicacao visual"
-      }
+        "montagem de cenario",
+        "som,? (e )?iluminac",
+        "locacao de som"
+      ]
     },
     {
       "nome": "veiculação e live marketing",
@@ -534,12 +724,7 @@
         "\\bradios? fm\\b",
         "trafego pago",
         "impulsionamento"
-      ],
-      "exceto": {
-        "frentes": [
-          "Mídia exterior OOH/DOOH"
-        ]
-      }
+      ]
     },
     {
       "nome": "propaganda volante (carro de som)",
@@ -584,8 +769,8 @@
       "nome": "gráfica em massa",
       "tipo": "branda",
       "padroes": [
-        "impress(ao|oes)",
-        "servicos graficos",
+        "(?<!para )(?<!pre-)(?<!pre )(?<!provas de )(?<!prova de )impress(ao|oes)",
+        "servicos graficos(?! (de|para) (arte|criacao|design|diagrama|editora|tratamento))",
         "material grafico",
         "apostila",
         "\\blivros?\\b",
@@ -598,16 +783,7 @@
         "\\bbanners?\\b(?! do site| digita| (do|no|para o) (site|portal))",
         "faixas?\\b",
         "cartazes"
-      ],
-      "exceto": {
-        "frentes": [
-          "Comunicação visual e sinalização",
-          "Mídia exterior OOH/DOOH"
-        ],
-        "alerta": [
-          "Comunicação visual e sinalização"
-        ]
-      }
+      ]
     },
     {
       "nome": "brindes, troféus e vestuário",
@@ -621,7 +797,12 @@
         "camisetas?",
         "crachas?",
         "\\bbones?\\b"
+      ],
+      "nao_cede": [
+        "Arte-finalização, retoque e tratamento de imagem",
+        "Diagramação e design gráfico"
       ]
     }
-  ]
+  ],
+  "bonus_prioridade": 10
 }

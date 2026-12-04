@@ -205,6 +205,19 @@ describe('Licitações', () => {
     expect(filtrarRadar(L, { ...f, nota60: false, q: 'câmara' }).map((o) => o.id)).toEqual(['pncp-2']);
   });
 
+  it('a prioridade da casa (arte-finalização e retoque) vem primeiro e tem filtro', async () => {
+    const { filtrarRadar, prioritaria } = await import('../src/paginas/licitacoes');
+    const L = [
+      ...Object.entries(base.b2g).map(([id, d]) => ({ id, ...d })),
+      { id: 'pncp-4', objeto: 'Arte-finalização e retoque de imagens', orgao: 'Fundação D', uf: 'SP', score: 70, frenteCerebro: 'Arte-finalização, retoque e tratamento de imagem', aderencia: 'direta', prioridade: true, prazo: '2099-03-01', fonte: 'Cérebro' },
+      { id: 'pncp-5', objeto: 'Fora', score: 0, prioridade: true, prazo: '2099-03-01', fonte: 'Cérebro' },
+    ] as any[];
+    const f = { frente: '', aderencia: '' as const, nota60: false, abertas: true, estudio: false, descartadas: false, q: '', ordem: 'nota' as const };
+    expect(filtrarRadar(L, f).map((o) => o.id)).toEqual(['pncp-4', 'pncp-1', 'pncp-2']);
+    expect(filtrarRadar(L, { ...f, prioridade: true }).map((o) => o.id)).toEqual(['pncp-4']);
+    expect(prioritaria(L.find((o) => o.id === 'pncp-5'))).toBe(false); // fora do escopo não vira prioridade
+  });
+
   it('Disputar manda para a carteira e Descartar grava o motivo', async () => {
     const db = bancoFalso(base);
     const { raiz } = await montar('licitacoes', db);

@@ -55,7 +55,7 @@ export interface Licitacao {
 export interface Oportunidade extends Omit<Licitacao, 'score'> {
   id: string; score?: number; craft?: number; frenteCerebro?: string; aderencia?: 'direta' | 'condicionada' | string;
   entidades?: string[]; motivo?: string; nota?: string; municipio?: string; srp?: boolean; unidade?: string;
-  fonte?: string; exemplo?: boolean;
+  fonte?: string; exemplo?: boolean; /** frente prioritária da casa (arte-finalização e retoque), marcada pelo cérebro */ prioridade?: boolean; /** prazo antes da mudança no PNCP e o dia em que o cérebro viu */ prazoAnterior?: string; prazoEm?: string;
   triagem?: 'Disputar' | 'Monitorar' | 'Descartar' | string; motivoDescarte?: string; triadoEm?: string; /** a equipe desfez o descarte de uma vencida: não descartar de novo sozinha */ mantida?: boolean;
   etapa?: string; decisao?: '' | 'Go' | 'No-go' | string; proxAcao?: string; analise?: string;
 }

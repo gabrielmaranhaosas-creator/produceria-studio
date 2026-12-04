@@ -34,15 +34,15 @@ export const REQUISITOS = [
 ] as const;
 
 const VIAS = [
-  { nome: 'Via direta · Pregão eletrônico + Registro de Preços', texto: 'Grande massa de serviços gráficos, comunicação visual e sinalização (Lei 14.133/2021). A ata congela preços por doze meses e a entrega é sob demanda: exige caixa e mobilização contínua. Documentos só são pedidos de quem termina em primeiro; a intenção de recurso tem janela curtíssima após a habilitação do concorrente.' },
-  { nome: 'Via expressa · Dispensas', texto: 'Contratações de menor valor e rito rápido: fotografia, transmissões, banners, placas. Bom para gerar atestados.' },
+  { nome: 'Via direta · Pregão eletrônico + Registro de Preços', texto: 'Produção audiovisual, fotografia, transmissão e conteúdo em contratos maiores e continuados (Lei 14.133/2021). A ata congela preços por doze meses e a entrega é sob demanda: exige caixa e mobilização contínua. Documentos só são pedidos de quem termina em primeiro; a intenção de recurso tem janela curtíssima após a habilitação do concorrente.' },
+  { nome: 'Via expressa · Dispensas', texto: 'Contratações de menor valor e rito rápido: fotografia, vídeo, transmissões. Só dá para participar enquanto o aviso de contratação direta está aberto. Bom para gerar atestados.' },
   { nome: 'Via indireta · Agências (Lei 12.232/2010)', texto: 'Agências de publicidade contratadas pelo governo subcontratam produção. Entrar no cadastro de fornecedores das agências vencedoras de contas públicas (veja o mapa de Vencedores).' },
   { nome: 'Benefícios ME/EPP (LC 123/2006)', texto: 'Cotas reservadas e preferência no desempate para micro e pequenas empresas. As empresas do hub estão enquadradas como ME: confirmar a situação atual.' },
 ];
 
 export const ETAPAS = ['Triagem', 'Go / No-go', 'Proposta', 'Sessão', 'Resultado'] as const;
 export const MOTIVOS_DESCARTE = ['Fora do escopo', 'Valor baixo', 'Prazo curto', 'Não habilita', 'Preço ou concorrência', 'Outro'];
-const FRENTES_MANUAIS = ['Produção audiovisual e filmes', 'Mixagem sonora para audiovisual', 'Fotografia e cobertura de imagem', 'Arte-finalização e produção gráfica',
+const FRENTES_MANUAIS = ['Arte-finalização, retoque e tratamento de imagem', 'Diagramação e design gráfico', 'Produção audiovisual e filmes', 'Mixagem sonora para audiovisual', 'Fotografia e cobertura de imagem', 'Arte-finalização e produção gráfica',
   'Comunicação visual e sinalização', 'Conteúdo digital, portais e publicação', 'Mídia exterior OOH/DOOH', 'Campanhas públicas e fornecimento para agências'];
 
 /** Situação de um requisito considerando a validade: pendente, em dia, vence em 30 dias, vencida ou não se aplica. */
@@ -73,8 +73,11 @@ const SIT_CLS = { pendente: 'erro', ok: 'ok', vence: 'aviso', vencida: 'erro', n
 const PROX_STATUS = { pendente: 'ok', ok: 'na', na: 'pendente' } as const;
 
 // Nomes de frente de perfis antigos do Cérebro, para o filtro não mostrar categorias que já não existem.
-const FRENTE_ANTIGA: Record<string, string> = { 'Transmissão e streaming': 'Transmissão ao vivo', 'Som, trilha e mixagem': 'Som, trilha e locução', 'Arte-finalização e produção gráfica': 'Comunicação visual e sinalização' };
+const FRENTE_ANTIGA: Record<string, string> = { 'Transmissão e streaming': 'Transmissão ao vivo', 'Som, trilha e mixagem': 'Som, trilha e locução', 'Arte-finalização e produção gráfica': 'Arte-finalização, retoque e tratamento de imagem' };
 const frenteDe = (o: Oportunidade) => { const f = o.frenteCerebro || o.frente || 'Sem frente'; return FRENTE_ANTIGA[f] || f; };
+/** Maior foco da casa: arte-finalização e retoque. Vem do cérebro; o cadastro manual conta pela frente. */
+const FRENTES_PRIORITARIAS = new Set(['Arte-finalização, retoque e tratamento de imagem', 'Diagramação e design gráfico']);
+export const prioritaria = (o: Oportunidade) => noEscopo(o) && (!!o.prioridade || FRENTES_PRIORITARIAS.has(frenteDe(o)));
 const aberta = (o: Oportunidade) => !o.prazo || o.prazo.slice(0, 10) >= hoje();
 const vencida = (o: Oportunidade) => !!o.prazo && o.prazo.slice(0, 10) < hoje();
 const valorTxt = (v?: number | null) => (v ? brl(v) : 'Sem valor');
@@ -83,25 +86,26 @@ export const vencidasParaDescartar = (L: Oportunidade[], h = hoje()) =>
   L.filter((o) => !!o.prazo && o.prazo.slice(0, 10) < h && o.triagem !== 'Descartar' && !o.carteira && !o.mantida).map((o) => o.id);
 
 /** Filtro do radar, exportado para teste. */
-export interface FiltroRadar { frente: string; aderencia: '' | 'direta' | 'condicionada'; nota60: boolean; abertas: boolean; estudio: boolean; descartadas: boolean; q: string; ordem: 'nota' | 'prazo' | 'recentes'; foraEscopo?: boolean; direta?: boolean }
+export interface FiltroRadar { frente: string; aderencia: '' | 'direta' | 'condicionada'; nota60: boolean; abertas: boolean; estudio: boolean; descartadas: boolean; q: string; ordem: 'nota' | 'prazo' | 'recentes'; foraEscopo?: boolean; direta?: boolean; prioridade?: boolean }
 /** Linha de entrada do cérebro (cerebro.py --min): abaixo dela o objeto não é trabalho do hub ou é residual. */
 export const NOTA_ESCOPO = 45;
 /** No escopo do hub: nota do cérebro na linha de entrada, ou já na mão da equipe (carteira, etapa, decisão). Registro sem nota (Atlas, manual) conta como dentro. */
 export const noEscopo = (o: Oportunidade) => !!(o.carteira || o.etapa || o.decisao) || (o.score ?? 100) >= NOTA_ESCOPO;
-/** Contratação direta (Lei 14.133, arts. 72 a 75): dispensa e inexigibilidade, sem disputa aberta. */
+/** Contratação direta (Lei 14.133, arts. 72 a 75). O cérebro só deixa no escopo a que ainda recebe proposta (aviso com prazo). */
 export const compraDireta = (o: Oportunidade) => /dispensa|inexigib/i.test(o.modalidade || '');
 export function filtrarRadar(L: Oportunidade[], f: FiltroRadar): Oportunidade[] {
   const q = f.q.trim().toLowerCase();
   return L.filter((o) => (f.descartadas ? o.triagem === 'Descartar' : o.triagem !== 'Descartar'))
     .filter((o) => f.descartadas || (f.foraEscopo ? !noEscopo(o) : noEscopo(o)))
     .filter((o) => !f.direta || compraDireta(o))
+    .filter((o) => !f.prioridade || prioritaria(o))
     .filter((o) => !f.frente || frenteDe(o) === f.frente)
     .filter((o) => !f.aderencia || o.aderencia === f.aderencia)
     .filter((o) => !f.abertas || aberta(o))
     .filter((o) => !f.nota60 || o.carteira || (o.score ?? 100) >= 60)
     .filter((o) => !f.estudio || (o.craft ?? 0) >= 0.6)
     .filter((o) => !q || `${o.objeto} ${o.orgao} ${o.uf} ${o.municipio || ''}`.toLowerCase().includes(q))
-    .sort((a, b) => f.ordem === 'nota' ? (b.score ?? -1) - (a.score ?? -1)
+    .sort((a, b) => f.ordem === 'nota' ? Number(prioritaria(b)) - Number(prioritaria(a)) || (b.score ?? -1) - (a.score ?? -1)
       : f.ordem === 'prazo' ? (a.prazo || '9999').localeCompare(b.prazo || '9999')
       : (b.publicado || '').localeCompare(a.publicado || ''));
 }
@@ -124,7 +128,7 @@ export function montar(root: HTMLElement): () => void {
   let aba: Aba = 'radar';
   const abas = abaNoEndereco<Aba>(['radar', 'carteira', 'habilitacao', 'pca', 'vias'], 'radar', (a) => { aba = a; render(); });
   aba = abas.inicial;
-  const F: FiltroRadar = { frente: '', aderencia: '', nota60: false, abertas: false, estudio: false, descartadas: false, q: '', ordem: 'nota', foraEscopo: false, direta: false };
+  const F: FiltroRadar = { frente: '', aderencia: '', nota60: false, abertas: false, estudio: false, descartadas: false, q: '', ordem: 'nota', foraEscopo: false, direta: false, prioridade: false };
   const avisar = (t: string) => { $('#lcLive').textContent = t; };
   const D = $<Dialogo>('#lcD');
   D.addEventListener('close', () => render()); // o radar pode ter mudado enquanto o diálogo estava aberto
@@ -158,7 +162,7 @@ export function montar(root: HTMLElement): () => void {
 
   // ---------------------------------------------------------------- radar
   function radar(): string {
-    const todos = O.filter((o) => o.triagem !== 'Descartar'), vivos = todos.filter(noEscopo), foraEsc = todos.length - vivos.length, diretas = vivos.filter(compraDireta).length;
+    const todos = O.filter((o) => o.triagem !== 'Descartar'), vivos = todos.filter(noEscopo), foraEsc = todos.length - vivos.length, diretas = vivos.filter(compraDireta).length, prios = vivos.filter(prioritaria).length;
     const estudio = vivos.filter((o) => (o.craft ?? 0) >= 0.6);
     const comValor = vivos.filter((o) => o.valor);
     const ticket = comValor.length ? comValor.reduce((s, o) => s + (o.valor || 0), 0) / comValor.length : 0;
@@ -176,7 +180,7 @@ export function montar(root: HTMLElement): () => void {
       : 'Varredura diária no PNCP ainda não registrada.';
     const chip = (id: string, txt: string, on: boolean, dica = '') => `<button type="button" class="chip" data-tg="${id}" aria-pressed="${on}"${dica ? ` title="${esc(dica)}"` : ''}>${txt}</button>`;
     return `<section class="kpis" aria-label="Resumo do radar">${kpis([
-      { rotulo: 'No escopo do hub', kpi: 'escopo', ativo: !F.estudio && !F.abertas && !F.direta && !F.foraEscopo && !F.descartadas && !F.nota60 && !F.frente && !F.q, acao: 'Ver todas, sem filtros', valor: numero(int(vivos.length)), nota: `${int(diretas)} por compra direta · ${int(foraEsc)} lidas e deixadas de fora · ${int(descartadas)} descartadas` },
+      { rotulo: 'No escopo do hub', kpi: 'escopo', ativo: !F.estudio && !F.abertas && !F.direta && !F.prioridade && !F.foraEscopo && !F.descartadas && !F.nota60 && !F.frente && !F.q, acao: 'Ver todas, sem filtros', valor: numero(int(vivos.length)), nota: `${int(diretas)} por compra direta · ${int(foraEsc)} lidas e deixadas de fora · ${int(descartadas)} descartadas` },
       { rotulo: 'Trabalho de estúdio', kpi: 'estudio', ativo: F.estudio, acao: 'Ver só estúdio', valor: numero(int(estudio.length)), nota: 'craft 60 ou mais: filme, foto, transmissão, arte, som, conteúdo' },
       { rotulo: 'Ticket médio estimado', href: '#vencedores/precos', acao: 'Comparar com os preços pagos', valor: ticket ? numero(brl(ticket)) : '<b class="nd">—</b>', nota: `${int(comValor.length)} com valor divulgado` },
       { rotulo: 'Abertas hoje', kpi: 'abertas', ativo: F.abertas, acao: 'Ver só as abertas', valor: numero(int(abertas.length)), nota: 'com prazo de recebimento futuro' },
@@ -185,21 +189,22 @@ export function montar(root: HTMLElement): () => void {
     <section class="p" aria-labelledby="lc-dem"><div class="ph"><h2 class="d d-sub" id="lc-dem">Onde está a demanda</h2><span class="note">por frente · com nota acima de zero</span></div>
       <ul class="bars">${porFrente.length ? porFrente.map((x) => `<li><button type="button" class="row" data-fr="${esc(x.f)}" aria-pressed="${F.frente === x.f}"><span class="n">${esc(x.f)}</span><span class="t"><i style="width:${(x.n / max * 100).toFixed(1)}%"></i></span><em>${int(x.n)}</em></button></li>`).join('') : '<li class="vazio">Sem oportunidades pontuadas.</li>'}</ul></section>
     <section class="p lc-cerebro" aria-labelledby="lc-cb"><div class="ph"><h2 class="d d-sub" id="lc-cb">Cérebro de licitações</h2></div>
-      <p>Entra no radar o que o próprio objeto pede e uma empresa do hub pode atender: audiovisual, fotografia, transmissão, conteúdo, som, direção de arte, comunicação visual e mídia exterior. Eventos, gráfica em massa, agência de publicidade, cursos, software e obras ficam fora.</p>
-      <p class="note">Nota de 0 a 100: craft da frente (45), aderência pelo CNAE das empresas (20), valor (15), prazo para propor (10) e recorrência (10). Perdem pontos o objeto misto, o serviço pequeno longe de SP e os valores abaixo de R$ 5 mil ou acima de R$ 10 mi.</p>
+      <p>Entra no radar o que passa em três perguntas: o próprio objeto pede o nosso trabalho, uma das três empresas tem CNAE para assinar e ainda dá para enviar proposta. Prioridade da casa: arte-finalização, retoque e tratamento de imagem, sempre no topo (diagramação e design entram como condicionada, por CNAE próximo). Ficam também: audiovisual, fotografia, transmissão, conteúdo, som e, como condicionada, redes sociais. Saem: confecção, instalação, locação e veiculação (outdoor, placa, fachada, letreiro), cenografia, gráfica, agência, eventos, cursos, software, obras e a contratação direta que já tem fornecedor.</p>
+      <p class="note">Nota de 0 a 100: craft da frente (45), aderência pelo CNAE das empresas (20), valor (15), prazo para propor (10) e recorrência (10), mais 10 pontos para a prioridade da casa. Perdem pontos o objeto misto, o serviço pequeno longe de SP e os valores abaixo de R$ 5 mil ou acima de R$ 10 mi.</p>
       <p class="note lc-varr">${varredura}</p>
       <div class="acts"><button type="button" id="lcEd">Ler edital ou aviso</button></div></section>
   </div>
   <section aria-label="Oportunidades" id="lcOp">
     <div class="lc-filtros">
       <div class="seg sm" role="group" aria-label="Aderência">${(['', 'direta', 'condicionada'] as const).map((v) => `<button type="button" data-ad="${v}" aria-pressed="${F.aderencia === v}">${v === '' ? 'Todas' : v === 'direta' ? 'Aderência direta' : 'Condicionada'}</button>`).join('')}</div>
-      ${chip('direta', `Compra direta · ${int(diretas)}`, !!F.direta, 'Dispensa e inexigibilidade (Lei 14.133, arts. 72 a 75): contratação sem disputa aberta, onde pesa estar cadastrado e ser lembrado na pesquisa de preços')}
+      ${chip('prioridade', `Arte e retoque · ${int(prios)}`, !!F.prioridade, 'Maior foco da casa: arte-finalização, retoque, tratamento de imagem e diagramação. Aparecem sempre no topo da lista')}
+      ${chip('direta', `Compra direta · ${int(diretas)}`, !!F.direta, 'Dispensa com aviso aberto (Lei 14.133, arts. 72 a 75): ainda recebe proposta. A que já tem fornecedor escolhido fica fora do escopo')}
       ${chip('nota60', `Nota 60 ou mais · ${int(fora60)} abaixo`, F.nota60, 'Esconde o que tem nota abaixo de 60 (as da carteira sempre aparecem)')}
       ${chip('abertas', 'Só com prazo aberto', F.abertas)}
       ${chip('estudio', 'Só estúdio', F.estudio)}
       ${chip('foraEscopo', `Fora do escopo do hub (${int(foraEsc)})`, !!F.foraEscopo, 'Mostra só o que o cérebro deixou de fora (nota abaixo de ${NOTA_ESCOPO}), para conferir o critério')}
       ${chip('descartadas', `Descartadas (${int(descartadas)})`, F.descartadas, 'Mostra só o que a equipe descartou, para revisar ou desfazer')}
-      <div class="f lc-ord"><label for="lcOrd">Ordenar</label><select id="lcOrd"><option value="nota"${F.ordem === 'nota' ? ' selected' : ''}>Maior nota</option><option value="prazo"${F.ordem === 'prazo' ? ' selected' : ''}>Prazo mais próximo</option><option value="recentes"${F.ordem === 'recentes' ? ' selected' : ''}>Mais recentes</option></select></div>
+      <div class="f lc-ord"><label for="lcOrd">Ordenar</label><select id="lcOrd"><option value="nota"${F.ordem === 'nota' ? ' selected' : ''}>Prioridade e nota</option><option value="prazo"${F.ordem === 'prazo' ? ' selected' : ''}>Prazo mais próximo</option><option value="recentes"${F.ordem === 'recentes' ? ' selected' : ''}>Mais recentes</option></select></div>
       <div class="f lc-q"><label for="lcQ">Buscar órgão, objeto ou UF</label><input id="lcQ" type="search" value="${esc(F.q)}" autocomplete="off"></div>
     </div>
     ${F.frente ? `<p class="note">Filtrando por <b>${esc(F.frente)}</b> · <button type="button" class="lnk" data-fr="">limpar</button></p>` : ''}
@@ -210,7 +215,9 @@ export function montar(root: HTMLElement): () => void {
 
   function item(o: Oportunidade): string {
     const tags = [
+      prioritaria(o) ? '<span class="tag pub">Prioridade da casa</span>' : '',
       `<span class="tag ${o.aderencia === 'direta' ? 'ok' : 'aviso'}">${o.aderencia === 'direta' ? 'Aderência direta' : 'Aderência condicionada'}</span>`,
+      o.prazoAnterior && o.prazo && o.prazo > o.prazoAnterior && !vencida(o) ? `<span class="tag" title="O prazo no PNCP era ${esc(o.prazoAnterior.split('-').reverse().join('/'))}">Prorrogada</span>` : '',
       vencida(o) ? '<span class="tag erro">Prazo vencido</span>' : o.prazo ? '<span class="tag">Aberta</span>' : '<span class="tag">Prazo não informado</span>',
       o.carteira ? '<span class="tag pub">Na carteira</span>' : '',
       o.triagem === 'Monitorar' && !o.carteira ? '<span class="tag aviso">Monitorando</span>' : '',
@@ -430,13 +437,13 @@ ${txt.slice(0, 30000)}`, { json: true })) as Record<string, unknown> | null;
     if (d.aba) { abas.ir(d.aba as Aba); $<HTMLElement>('#lc-tab-' + aba).focus(); return; }
     if (d.kpi) {
       if (d.kpi === 'hab') { irPara(root.querySelector('.lc-hab')?.closest('.tw') || null); return; }
-      if (d.kpi === 'escopo') Object.assign(F, { estudio: false, abertas: false, direta: false, foraEscopo: false, descartadas: false, nota60: false, frente: '', q: '' });
+      if (d.kpi === 'escopo') Object.assign(F, { estudio: false, abertas: false, direta: false, prioridade: false, foraEscopo: false, descartadas: false, nota60: false, frente: '', q: '' });
       else { const k = d.kpi as 'estudio' | 'abertas'; F[k] = !F[k]; }
       limite = 60; render(); irPara($('#lcOp')); return;
     }
     if (d.fr !== undefined) { F.frente = F.frente === d.fr ? '' : d.fr; limite = 60; render(); if (F.frente) irPara($('#lcOp')); return; }
     if (d.ad !== undefined) { F.aderencia = d.ad as FiltroRadar['aderencia']; limite = 60; render(); return; }
-    if (d.tg) { const k = d.tg as 'nota60' | 'abertas' | 'estudio' | 'descartadas' | 'foraEscopo' | 'direta'; F[k] = !F[k]; limite = 60; render(); return; }
+    if (d.tg) { const k = d.tg as 'nota60' | 'abertas' | 'estudio' | 'descartadas' | 'foraEscopo' | 'direta' | 'prioridade'; F[k] = !F[k]; limite = 60; render(); return; }
     if (b.id === 'lcMais') { limite += 60; render(); return; }
     if (b.id === 'lcEd' || b.id === 'lcEd2') { lerEdital(b); return; }
     if (d.disp) { gravar(d.disp, { carteira: true, etapa: 'Triagem', decisao: '', triagem: 'Disputar', triadoEm: new Date().toISOString() }, 'Disputar: na carteira, etapa Triagem.'); return; }
