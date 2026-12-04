@@ -2,7 +2,7 @@
  * Mesa comercial: a persona de business da PRODUCERIA, a lista de destinatários do multiverso com os contatos
  * publicados (e-mail com fonte, LinkedIn) e as regras de disparo. Sem DOM: a página e os testes usam daqui.
  */
-import { linhaCaso, ordenarCasos, REGRA_CASO } from './casos';
+import { indicarCasos, linhaCaso, linhaIndicado, ordenarCasos, REGRA_CASO } from './casos';
 import { chave, mesmaEmpresa, slug } from './nomes';
 import { ehEquipe, ORIGEM, type Universo, type Reacao, type Multiverso, type PessoaInv, type NoU } from './investigacao';
 import type { Alvo, Caso } from './tipos';
@@ -143,9 +143,18 @@ Regras da mensagem:
 - Assine como "Equipe PRODUCERIA". Não escreva o link do site nem o rodapé de descadastro: o Studio acrescenta.`,
 };
 
+const AGENCIA = new Set(['independente', 'rede', 'publica', 'eua']);
+/** O caso da casa que mais se parece com o destinatário (a organização dele, o perfil e a etapa do alvo). */
+export function casoDoDestino(x: Destino, casos: Caso[]) {
+  const org = x.tipo === 'pessoa' ? x.org || '' : x.nome;
+  const agencia = x.tipo === 'agencia' || (x.tipo === 'pessoa' && AGENCIA.has(x.alvo?.perfil || ''));
+  return indicarCasos(casos, { tipo: agencia ? 'agencia' : 'empresa', perfil: x.alvo?.perfil, empresas: agencia ? [] : [org].filter(Boolean), agencias: agencia ? [org].filter(Boolean) : [] })[0];
+}
+
 /** Monta o pedido à IA para um destinatário. */
 export function pedidoMensagem(x: Destino, email: EmailPub & { daEmpresa?: boolean }, casos: Caso[], objetivo: string): string {
   const provas = ordenarCasos(casos, x.alvo?.perfil).map((c) => `- ${linhaCaso(c)}`).join('\n');
+  const indicado = casoDoDestino(x, casos);
   return `${PERSONA.guia}
 
 DESTINATÁRIO
@@ -155,7 +164,7 @@ DESTINATÁRIO
 - Alvo da Captação: ${x.alvo ? `${x.alvo.status || ''} · gatilho: ${x.alvo.gatilho || '—'} · próximo passo: ${x.alvo.proximoPasso || '—'}` : 'não'}
 - Objetivo deste envio: ${objetivo || 'abrir conversa para orçar produção, adaptação e desdobramento de peças'}
 
-CASOS DA CASA (use no máximo um, só se encaixar${provas ? `. ${REGRA_CASO}` : ''})
+${indicado ? `CASO INDICADO PARA ESTA CONTA (se citar um caso, cite este e ligue-o à conta pelo motivo)\n- ${linhaIndicado(indicado)}\n\n` : ''}CASOS DA CASA (use no máximo um, só se encaixar${provas ? `. ${REGRA_CASO}` : ''})
 ${provas || '- nenhum caso cadastrado: não cite casos'}
 
 Responda só com JSON: {"estrategia": "2 frases: por que esta porta, esta oferta e este momento", "assunto": "", "corpo": "texto puro, parágrafos separados por linha em branco", "linkedin": "versão de até 260 caracteres para mensagem no LinkedIn", "proximo": "o próximo toque se não houver resposta em 4 dias úteis"}`;

@@ -9,7 +9,7 @@ import { banco, lerBase, type Colecao } from '../lib/db';
 import { montarGrafo, type MercadoBase, type MovimentoBase, type EmpresaMapa, type AgenciaMapa, type PessoaMapa } from '../lib/grafo';
 import { montarUniverso, reacao, multiverso, ORIGEM, type PessoaInv, type OrgInv, type LigacaoInv } from '../lib/investigacao';
 import { perguntar, ErroIA } from '../lib/ia';
-import { destinos, impedimento, pedidoMensagem, htmlEmail, textoEmail, comSite, SITE, resumo, idBloqueio, PERSONA, LIMITE_LOTE, LIMITE_DIA, ENVIO_LIBERADO, levarPara, focoPendente, FOCO_MESA, situacaoDe, pendente, consultas, conferir, placar, type ContatoOrg, type Disparo, type Bloqueio, type Destino, type Situacao, type LinhaPlacar, type ThreadGmail } from '../lib/comercial';
+import { casoDoDestino, destinos, impedimento, pedidoMensagem, htmlEmail, textoEmail, comSite, SITE, resumo, idBloqueio, PERSONA, LIMITE_LOTE, LIMITE_DIA, ENVIO_LIBERADO, levarPara, focoPendente, FOCO_MESA, situacaoDe, pendente, consultas, conferir, placar, type ContatoOrg, type Disparo, type Bloqueio, type Destino, type Situacao, type LinhaPlacar, type ThreadGmail } from '../lib/comercial';
 import { emailVoltou, pediuParaSair, registrarContato, sugerirProximo, type Resultado } from '../lib/cadencia';
 import { mesmaEmpresa, slug } from '../lib/nomes';
 import type { Alvo, Caso } from '../lib/tipos';
@@ -154,6 +154,7 @@ export function montar(root: HTMLElement): () => void {
         <div class="dp-mh"><b>${esc(x?.nome || i.id)}</b><span class="note">${esc(i.email || 'LinkedIn')}</span>${i.estado ? `<span class="tag ${i.estado === 'erro' ? 'erro' : feito ? 'ok' : 'aviso'}">${esc({ escrevendo: 'escrevendo…', enviando: 'enviando…', enviado: 'enviado', rascunho: 'rascunho no Gmail', erro: 'erro' }[i.estado])}</span>` : ''}</div>
         ${i.erro ? `<p class="dp-imp" role="alert">${esc(i.erro)}</p>` : ''}
         ${i.estrategia ? `<p class="note"><b>Estratégia:</b> ${esc(i.estrategia)}</p>` : ''}
+        ${(() => { const ci = x && casoDoDestino(x, casos); return ci ? `<p class="note"><b>Caso indicado:</b> ${esc(ci.caso.titulo)} · ${esc(ci.porque.join('; '))}</p>` : ''; })()}
         ${i.email ? `<div class="f"><label>Assunto</label><input data-campo="assunto" value="${esc(i.assunto)}" ${feito ? 'disabled' : ''}></div>
         <div class="f"><label>Mensagem <span class="note">(entra no fim: ${SITE.slice(8)})</span></label><textarea rows="8" data-campo="corpo" ${feito ? 'disabled' : ''}>${esc(i.corpo)}</textarea></div>` : ''}
         ${i.linkedin ? `<p class="note"><b>LinkedIn:</b> ${esc(comSite(i.linkedin, 300))} <button type="button" class="lnk" data-copia="${esc(i.id)}">Copiar</button>${x?.linkedin ? ` <a href="${esc(x.linkedin)}" target="_blank" rel="noopener">Abrir perfil ↗</a>` : ''}</p>` : ''}
