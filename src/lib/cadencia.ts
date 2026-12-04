@@ -1,5 +1,6 @@
 import { addDias, addUteis, hoje } from './datas';
-import { ETAPAS } from './prioridade';
+import { ETAPAS, devido } from './prioridade';
+import { dt } from './formato';
 import type { Alvo, Etapa, PassoCadencia, Toque } from './tipos';
 
 export type Resultado = 'sem' | 'resp' | 'reun' | 'prop' | 'nao';
@@ -65,5 +66,30 @@ export function registrarContato(
     status: nova,
     etapas,
     prazo: dados.proxima || a.prazo || null,
+  };
+}
+
+/** O que um alerta comercial traz para a agenda: o fato, o primeiro passo proposto, o prazo e a fonte. */
+export interface SinalAlerta { id: string; titulo: string; data?: string; acao?: { primeiroPasso?: string; prazo?: string }; fontes?: { url: string }[] }
+
+/**
+ * Campos a gravar no alvo quando um alerta vira próximo passo: o fato passa a ser o "por que agora", o primeiro passo
+ * entra na agenda com data (o prazo do alerta, ou 2 dias úteis; se o alvo já tinha um passo antes disso, fica a data
+ * mais cedo), o sinal fica anotado com a fonte e o alerta não entra duas vezes. Alvo descartado volta para Mapeado.
+ */
+export function sinalNaAgenda(a: Alvo, s: SinalAlerta, referencia = hoje()): Partial<Alvo> {
+  const sugerida = s.acao?.prazo && s.acao.prazo >= referencia ? s.acao.prazo : addUteis(referencia, 2);
+  const atual = devido(a);
+  const data = atual && atual >= referencia && atual < sugerida ? atual : sugerida;
+  const fonte = s.fontes?.find((f) => /^https?:/.test(f.url))?.url;
+  const linha = `Sinal de ${dt(s.data || referencia)}: ${s.titulo}${fonte ? ` (${fonte})` : ''}`;
+  const descartado = a.status === 'Descartado' || /descart/i.test(a.triagem || '');
+  return {
+    gatilho: s.titulo,
+    proximoToque: { data, texto: (s.acao?.primeiroPasso || `Usar o sinal: ${s.titulo}`).trim(), canal: a.proximoToque?.canal || '' },
+    prazo: data,
+    notas: [a.notas, linha].filter(Boolean).join('\n'),
+    sinais: [...new Set([...(a.sinais || []), s.id])],
+    ...(descartado ? { status: 'Mapeado', triagem: '', motivoDescarte: '' } : {}),
   };
 }
