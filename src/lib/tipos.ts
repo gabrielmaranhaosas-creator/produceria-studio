@@ -31,6 +31,8 @@ export interface Alvo {
   proximoToque?: { data: string | null; texto?: string; canal?: string } | null;
   etapas?: Partial<Record<Etapa, string>>;
   proposta?: unknown;
+  /** alertas comerciais que já viraram próximo passo deste alvo */
+  sinais?: string[];
 }
 
 export interface Movimento {

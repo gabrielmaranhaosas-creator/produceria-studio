@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { etapaDepois, registrarContato, sugerirProximo } from '../src/lib/cadencia';
+import { etapaDepois, registrarContato, sugerirProximo, sinalNaAgenda } from '../src/lib/cadencia';
 import type { Alvo } from '../src/lib/tipos';
 
 const REF = '2026-11-10'; // terça-feira
@@ -36,5 +36,32 @@ describe('registrarContato', () => {
     expect(p.toques).toHaveLength(1);
     expect(p.etapas).toEqual({ Mapeado: '2026-11-01T00:00:00Z', Conversa: '2026-11-10T12:00:00Z' });
     expect(p.prazo).toBe('2026-11-12');
+  });
+});
+
+describe('sinal de alerta na agenda', () => {
+  const s = { id: 'al-1', titulo: 'Marca Teste troca de agência', data: '2026-12-03', acao: { primeiroPasso: 'Escrever para a produção', prazo: '2026-12-09' }, fontes: [{ url: 'https://exemplo.test/n' }] };
+  it('o fato vira o porquê de agora e o passo entra com o prazo do alerta', () => {
+    const d = sinalNaAgenda({ id: 'x', nome: 'Marca Teste', notas: 'antes' }, s, '2026-12-04');
+    expect(d.gatilho).toBe('Marca Teste troca de agência');
+    expect(d.proximoToque).toEqual({ data: '2026-12-09', texto: 'Escrever para a produção', canal: '' });
+    expect(d.prazo).toBe('2026-12-09');
+    expect(d.notas).toBe('antes\nSinal de 03/12/2026: Marca Teste troca de agência (https://exemplo.test/n)');
+    expect(d.sinais).toEqual(['al-1']);
+    expect(d.status).toBeUndefined();
+  });
+  it('mantém a data mais cedo que o alvo já tinha e não repete o sinal', () => {
+    const d = sinalNaAgenda({ id: 'x', nome: 'M', prazo: '2026-12-07', sinais: ['al-1'] }, s, '2026-12-04');
+    expect(d.prazo).toBe('2026-12-07');
+    expect(d.sinais).toEqual(['al-1']);
+  });
+  it('sem prazo no alerta, 2 dias úteis; prazo vencido do alvo não conta', () => {
+    const d = sinalNaAgenda({ id: 'x', nome: 'M', prazo: '2026-11-20' }, { id: 'a2', titulo: 'T' }, '2026-12-04');
+    expect(d.prazo).toBe('2026-12-08');
+    expect(d.proximoToque?.texto).toBe('Usar o sinal: T');
+  });
+  it('alvo descartado volta para Mapeado', () => {
+    const d = sinalNaAgenda({ id: 'x', nome: 'M', status: 'Descartado', triagem: 'Descartar', motivoDescarte: 'Momento errado' }, s, '2026-12-04');
+    expect(d).toMatchObject({ status: 'Mapeado', triagem: '', motivoDescarte: '' });
   });
 });

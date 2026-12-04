@@ -5,6 +5,7 @@ import { chave, slug, nomeLegivel, mesmaEmpresa } from '../lib/nomes';
 import { hoje as hojeISO } from '../lib/datas';
 import { banco, type Colecao } from '../lib/db';
 import type { Alvo } from '../lib/tipos';
+import { sinalNaAgenda } from '../lib/cadencia';
 import { seletor, elDe, mensagem, comId } from './dom';
 import { kpis, numero, vazio, barras, porMes, contar, painel, sugerir, irPara, itensDe, barrasFaceta, filtrarFacetas, etiquetasFiltro, cliqueFaceta, type Facetas } from '../componentes';
 
@@ -61,7 +62,17 @@ export function montar(root: HTMLElement): () => void {
   const F = { s: '', t: '', q: '', k: '' }, fc: Facetas = {};
   try { const sv = JSON.parse(localStorage.getItem(chaveF) || 'null'); if (sv) Object.assign(F, sv); } catch { /* sem armazenamento */ }
   const guardar = () => { try { localStorage.setItem(chaveF, JSON.stringify(F)); } catch { /* sem armazenamento */ } };
-  const ehAlvo = (nome: string) => alvos.some((a) => a.id === 'al-' + slug(nome) || mesmaEmpresa(a.nome, nome));
+  const alvoDe = (nome: string) => alvos.find((a) => a.id === 'al-' + slug(nome)) || alvos.find((a) => mesmaEmpresa(a.nome, nome));
+  const ehAlvo = (nome: string) => !!alvoDe(nome);
+  /** O que o alerta faz com o alvo: virar alvo, levar o sinal à agenda, reabrir o descartado ou só mostrar que já está lá. */
+  function botaoAlvo(a: Alerta, nome: string): string {
+    const x = alvoDe(nome), n = esc(nomeLegivel(nome));
+    if (!x) return `<button type="button" class="sm" data-x="alvo" data-nome="${esc(nome)}">Virar alvo: ${n}</button>`;
+    if (x.status === 'Cliente') return `<a class="tag ok" href="#captacao">${esc(x.nome)} é cliente</a>`;
+    if ((x.sinais || []).includes(a.id)) return `<a class="tag ok" href="#agenda" title="${esc(x.proximoToque?.texto || '')}">Na agenda de ${esc(x.nome)}${x.proximoToque?.data ? ` · ${esc(dt(x.proximoToque.data))}` : ''}</a>`;
+    const desc = x.status === 'Descartado' || /descart/i.test(x.triagem || '');
+    return `<button type="button" class="sm" data-x="agenda" data-alvo="${esc(x.id)}" title="O fato vira o porquê de agora e o primeiro passo entra na agenda com data">${desc ? `Reabrir ${esc(x.nome)} com este sinal` : `Levar à agenda de ${esc(x.nome)}`}</button>`;
+  }
 
   function card(a: Alerta): string {
     const st = a.status || 'novo', p = a.prioridade || 'media', ac = a.acao || {};
@@ -75,7 +86,7 @@ export function montar(root: HTMLElement): () => void {
   ${ac.oferta || ac.abordagem || ac.primeiroPasso ? `<div class="ac-acao"><span class="lab">Ação comercial proposta</span>
    ${ac.oferta ? `<p><b>O que oferecer:</b> ${esc(ac.oferta)}</p>` : ''}${ac.abordagem ? `<p><b>Como chegar:</b> ${esc(ac.abordagem)}</p>` : ''}${ac.primeiroPasso ? `<p><b>Primeiro passo${ac.prazo ? ' até ' + esc(dt(ac.prazo)) : ''}:</b> ${esc(ac.primeiroPasso)}</p>` : ''}</div>` : ''}
   <div class="cn-acts">
-   ${pub ? '<a class="btn-l" href="#b2g">Avaliar em Licitações →</a>' : alvoNome ? (ehAlvo(alvoNome) ? `<a class="tag ok" href="#captacao">${esc(nomeLegivel(alvoNome))} já é alvo</a>` : `<button type="button" class="sm" data-x="alvo" data-nome="${esc(alvoNome)}">Virar alvo: ${esc(nomeLegivel(alvoNome))}</button>`) : ''}
+   ${pub ? '<a class="btn-l" href="#b2g">Avaliar em Licitações →</a>' : alvoNome ? botaoAlvo(a, alvoNome) : ''}
    ${st === 'novo' ? '<button type="button" class="ghost sm" data-x="andamento">Em andamento</button>' : ''}
    ${st !== 'feito' ? '<button type="button" class="ghost sm" data-x="feito">Feito</button>' : ''}
    ${st !== 'descartado' && st !== 'feito' ? '<button type="button" class="ghost sm" data-x="descartado">Descartar</button>' : `<button type="button" class="ghost sm" data-x="novo">Reabrir</button>`}
@@ -132,12 +143,24 @@ export function montar(root: HTMLElement): () => void {
     if (!col) { a.status = status; a.em = em; render(); return; }
     try { await col.doc(id).update({ status, em }); $('#acLive').textContent = 'Alerta atualizado.'; } catch (e) { $('#acLive').textContent = 'Não foi possível atualizar: ' + mensagem(e); }
   }
+  async function levarAgenda(a: Alerta, alvoId: string, btn: HTMLButtonElement) {
+    const x = alvos.find((y) => y.id === alvoId); if (!x) return;
+    const d = sinalNaAgenda(x, a, hoje);
+    btn.disabled = true; btn.textContent = 'Levando…';
+    if (!colAlvos) { Object.assign(x, d); if ((a.status || 'novo') === 'novo') a.status = 'andamento'; render(); return; }
+    try {
+      await colAlvos.doc(alvoId).update(d);
+      if ((a.status || 'novo') === 'novo') await marcar(a.id, 'andamento');
+      $('#acLive').textContent = `${x.nome}: próximo passo em ${dt(d.prazo || '')} na agenda.`;
+    } catch (e) { btn.disabled = false; btn.textContent = 'Tentar de novo'; $('#acLive').textContent = 'Não foi possível levar à agenda: ' + mensagem(e); }
+  }
   async function virarAlvo(nome: string, a: Alerta, btn: HTMLButtonElement) {
     if (ehAlvo(nome)) { render(); return; }
     const id = 'al-' + slug(nome);
     const doc: Alvo = { id, nome: nomeLegivel(nome), perfil: a.acao?.perfil || 'independente', contato: (a.pessoas || []).filter((p) => p.organizacao && mesmaEmpresa(p.organizacao, nome)).map((p) => `${p.nome}${p.cargo ? ' (' + p.cargo + ')' : ''}`).join('; '),
       gatilho: a.titulo, fonte: (a.fontes || [])[0]?.url || '', status: 'Mapeado', proximoPasso: a.acao?.primeiroPasso || 'Pesquisar quem decide produção e fazer o primeiro contato',
       prazo: a.acao?.prazo || new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10), notas: a.acao?.oferta || '', origem: 'Alertas comerciais', criadoEm: new Date().toISOString() } as Alvo;
+    Object.assign(doc, sinalNaAgenda(doc, a, hoje), { status: 'Mapeado' });
     btn.disabled = true; btn.textContent = 'Criando…';
     if (!colAlvos) { alvos = [...alvos, doc]; render(); return; }
     try { await colAlvos.doc(id).set(doc); $('#acLive').textContent = `${doc.nome} entrou como alvo na Captação.`; } catch (e) { btn.disabled = false; btn.textContent = 'Tentar de novo'; $('#acLive').textContent = 'Não foi possível criar o alvo: ' + mensagem(e); }
@@ -153,6 +176,7 @@ export function montar(root: HTMLElement): () => void {
     const id = b.closest<HTMLElement>('.ac-it')?.dataset.id; if (!id) return;
     const a = A.find((x) => x.id === id); if (!a) return;
     if (b.dataset.x === 'alvo') { virarAlvo(b.dataset.nome || '', a, b); return; }
+    if (b.dataset.x === 'agenda') { levarAgenda(a, b.dataset.alvo || '', b); return; }
     marcar(id, b.dataset.x as Status);
   });
   $<HTMLInputElement>('#acQ').oninput = (e) => { F.q = (e.target as HTMLInputElement).value; render(); };
