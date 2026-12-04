@@ -2,7 +2,7 @@
 import {esc,int,dt} from '../lib/formato';
 import {hoje,addDias,addUteis} from '../lib/datas';
 import {ETAPAS,ativo,devido,calibrar,prioridadeDoAlvo} from '../lib/prioridade';
-import {CANAIS,RESULTADOS,passoAtual,sugerirProximo,registrarContato,type Resultado} from '../lib/cadencia';
+import {CANAIS,RESULTADOS,passoAtual,sugerirProximo,registrarContato,estadoCadencia,type Resultado} from '../lib/cadencia';
 import {banco,type Colecao} from '../lib/db';
 import type {Alvo} from '../lib/tipos';
 import {seletor,elDe,mensagem,comId,type Dialogo} from './dom';
@@ -27,7 +27,7 @@ function fila(): ItemFila[]{const cal=calibrar(A);return A.filter(ativo).map(a=>
 function linha({a,d,p}: ItemFila): string{const h=hoje(),atras=d&&d<h,ps=proximoPasso(a),pt=a.proximoToque;
  const oque=pt&&pt.texto?pt.texto:ps?ps.texto:a.proximoPasso||'Definir próximo passo';const canal=pt&&pt.canal?pt.canal:ps?ps.canal:'';
  return `<li class="ag-it${atras?' atras':''}"><div class="ag-d"><span class="num">${d?dt(d).slice(0,5):'—'}</span><span class="note">${atras?'atrasado':d===h?'hoje':''}</span></div>
- <div class="ag-c"><div class="ag-n"><b>${esc(a.nome)}</b><span class="tag">${esc(a.status||'Mapeado')}</span><span class="prio" title="${esc(p.motivo)}" aria-label="Prioridade ${p.nota} de 100: ${esc(p.motivo)}">${p.nota}</span></div>
+ <div class="ag-c"><div class="ag-n"><b>${esc(a.nome)}</b><span class="tag">${esc(a.status||'Mapeado')}</span><span class="prio" title="${esc(p.motivo)}" aria-label="Prioridade ${p.nota} de 100: ${esc(p.motivo)}">${p.nota}</span>${estadoCadencia(a)?`<span class="note">${esc(estadoCadencia(a))}</span>`:''}</div>
  <p class="ag-o">${canal?`<span class="lab">${esc(canal)}</span> `:''}${esc(oque)}</p>
  ${a.contato?`<p class="note">Contato: ${esc(a.contato)}</p>`:'<p class="note">Sem contato registrado</p>'}
  <div class="ag-a"><button type="button" class="sm" data-reg="${esc(a.id)}">Registrar contato</button><button type="button" class="ghost sm" data-adi="${esc(a.id)}">Adiar 2 dias úteis</button>${a.fonte?`<a class="cn-f" href="${esc(a.fonte)}" target="_blank" rel="noopener">fonte ↗<span class="sr"> (abre em nova aba)</span></a>`:''}<a class="cn-f" href="#captacao">abrir na Captação</a></div></div></li>`}

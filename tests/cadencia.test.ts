@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { etapaDepois, registrarContato, sugerirProximo, sinalNaAgenda } from '../src/lib/cadencia';
+import { emailVoltou, estadoCadencia, etapaDepois, passoAtual, pediuParaSair, registrarContato, sugerirProximo, sinalNaAgenda, TEXTO_ENCERRADA } from '../src/lib/cadencia';
 import type { Alvo } from '../src/lib/tipos';
 
 const REF = '2026-11-10'; // terça-feira
@@ -63,5 +63,35 @@ describe('sinal de alerta na agenda', () => {
   it('alvo descartado volta para Mapeado', () => {
     const d = sinalNaAgenda({ id: 'x', nome: 'M', status: 'Descartado', triagem: 'Descartar', motivoDescarte: 'Momento errado' }, s, '2026-12-04');
     expect(d).toMatchObject({ status: 'Mapeado', triagem: '', motivoDescarte: '' });
+  });
+});
+
+describe('cadência com parada automática', () => {
+  const sem = (n: number) => Array.from({ length: n }, (_, i) => ({ em: `2026-11-0${i + 1}T10:00:00Z`, canal: 'E-mail', resultado: 'Sem resposta', nota: '' }));
+  it('depois do último passo da cadência, para e retoma em 90 dias só com fato novo', () => {
+    const a = { ...comCadencia, toques: sem(2) };
+    expect(sugerirProximo(a, 'sem', REF)).toEqual({ data: '2027-02-08', texto: TEXTO_ENCERRADA });
+  });
+  it('sem cadência escrita, para no terceiro toque sem resposta', () => {
+    expect(sugerirProximo({ id: 'b', nome: 'B', toques: sem(1) }, 'sem', REF).data).toBe('2026-11-17');
+    expect(sugerirProximo({ id: 'b', nome: 'B', toques: sem(2) }, 'sem', REF).texto).toBe(TEXTO_ENCERRADA);
+  });
+  it('depois de uma resposta a cadência não volta a sugerir passos', () => {
+    const a = { ...comCadencia, toques: [...sem(1), { em: '2026-11-03T10:00:00Z', canal: 'E-mail', resultado: 'Respondeu', nota: '' }] };
+    expect(passoAtual(a)).toBeNull();
+    expect(passoAtual({ ...comCadencia, toques: sem(1) })?.texto).toBe('versão curta');
+    expect(estadoCadencia(a)).toBe('respondeu: cadência parada');
+    expect(estadoCadencia({ id: 'b', nome: 'B', toques: a.toques })).toBe('');
+    expect(passoAtual({ ...comCadencia, toques: [{ em: '2026-11-01', canal: 'E-mail', resultado: 'Enviado' }] })?.texto).toBe('versão curta');
+    expect(estadoCadencia({ ...comCadencia, toques: sem(1) })).toBe('toque 2 de 3 da cadência');
+  });
+  it('quem pediu para sair não recebe "retomar contato"', () => {
+    expect(pediuParaSair('x@exemplo.test', REF).texto).toMatch(/x@exemplo.test pediu para não receber e-mails/);
+  });
+  it('e-mail que voltou troca o próximo passo por achar outro contato, sem contar toque', () => {
+    const p = emailVoltou({ ...comCadencia, notas: 'antes' }, 'x@exemplo.test', REF);
+    expect(p.proximoToque).toEqual({ data: '2026-11-11', texto: 'O e-mail para x@exemplo.test voltou: achar outro contato antes do próximo toque', canal: '' });
+    expect(p.notas).toBe('antes\nE-mail para x@exemplo.test voltou em 10/11/2026');
+    expect(p.toques).toBeUndefined();
   });
 });
