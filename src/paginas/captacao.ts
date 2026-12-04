@@ -1,7 +1,7 @@
 // Captação: alvos por etapa, achar novos (sinais e texto colado), atração, abordagem e proposta comercial.
 import { esc, int, brl, dt } from '../lib/formato';
 import { hoje, addDias } from '../lib/datas';
-import { chave } from '../lib/nomes';
+import { chave, mesmaEmpresa } from '../lib/nomes';
 import { ETAPAS } from '../lib/prioridade';
 import { banco, lerBase, type Colecao } from '../lib/db';
 import { montarGrafo, type MercadoBase, type MovimentoBase, type EmpresaMapa, type AgenciaMapa, type PessoaMapa, type Grafo } from '../lib/grafo';
@@ -122,6 +122,11 @@ export function montar(root: HTMLElement): () => void {
     const rot: Record<string, string> = { contrata: 'contrata produção', aprova: 'aprova', lidera: 'liderança' };
     const pq = porqueAgora(f);
     return `${f.agora.length ? `<div class="fi-agora"><span class="lab">Por que agora</span><ul>${f.agora.map((x) => `<li>${esc(x.texto)}${fonteLink(x)}</li>`).join('')}</ul>${pq && pq !== (a.gatilho || '') ? '<button type="button" class="ghost sm" id="fi_pq">Usar o primeiro como "Por que agora"</button>' : ''}</div>` : ''}
+    ${f.crescer.length ? `<div class="fi-agora fi-cresce"><span class="lab">Onde crescer na conta</span><ul>${f.crescer.map((x) => {
+      const ja = x.tipo !== 'pessoa' ? A.find((y) => mesmaEmpresa(y.nome, x.nome)) : undefined;
+      const acao = x.tipo === 'pessoa' ? '' : ja ? ` <span class="tag">na Captação · ${esc(ja.status || 'Mapeado')}</span>` : ` <button type="button" class="ghost sm" data-fi-alvo="${esc(x.nome)}" data-fi-tipo="${x.tipo}" data-fi-txt="${esc(x.texto)}" data-fi-fonte="${esc(x.fonte || '')}">Virar alvo</button>`;
+      return `<li>${esc(x.texto)}${fonteLink(x)}${acao}</li>`;
+    }).join('')}</ul></div>` : ''}
     <div class="fi-g">
       ${listaFatos('Quem é', f.quem)}
       ${listaFatos(f.tipo === 'agencia' ? 'Contas que atende' : 'Agências', f.ligacoes)}
@@ -139,7 +144,7 @@ export function montar(root: HTMLElement): () => void {
     if (!el || !fichaDe || !D.open) return;
     const a = fichaDe;
     grafo ||= montarGrafo({ mercado: FI.mercado, movimentos: FI.movs, empresas: FI.emp, agencias: FI.ags, pessoas: FI.pes });
-    ficha = montarFicha(a.nome, { grafo, contatos: FI.contatos, disparos: FI.disparos, casos: C, contratos: FI.contratos, perfil: a.perfil, hoje: hoje() });
+    ficha = montarFicha(a.nome, { grafo, contatos: FI.contatos, disparos: FI.disparos, casos: C, contratos: FI.contratos, perfil: a.perfil, hoje: hoje(), cliente: a.status === 'Cliente' });
     el.innerHTML = fichaHTML(ficha, a);
     const f = ficha;
     const pq = D.querySelector<HTMLButtonElement>('#fi_pq');
@@ -149,6 +154,13 @@ export function montar(root: HTMLElement): () => void {
       a.gatilho = v;
       if (await atualizar(a.id, { gatilho: v }, 'Por que agora preenchido pela ficha.')) pq.remove();
     };
+    D.querySelectorAll<HTMLButtonElement>('[data-fi-alvo]').forEach((b) => { b.onclick = async () => {
+      b.disabled = true;
+      const nome = b.dataset.fiAlvo || '';
+      const ok = await criar({ nome, perfil: b.dataset.fiTipo === 'conta' ? 'inhouse' : 'independente', gatilho: `Expansão de ${a.nome}: ${b.dataset.fiTxt || ''}`.slice(0, 240), fonte: b.dataset.fiFonte || '',
+        origem: 'Expansão da carteira', proximoPasso: `Pedir apresentação a quem já atendemos em ${a.nome}` }, false);
+      if (ok) { avisar(`${nome} entrou como alvo pela expansão de ${a.nome}.`); desenharFicha(); } else b.disabled = false;
+    }; });
     const mv = D.querySelector<HTMLButtonElement>('#fi_mv');
     if (mv) mv.onclick = () => { D.close(); levarPara('investigacao', 'o:' + chave(f.nome.replace(/\(.*?\)/g, ' ').trim())); };
     const cp = D.querySelector<HTMLButtonElement>('#fi_cp');
