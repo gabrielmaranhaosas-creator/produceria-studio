@@ -18,6 +18,8 @@ export interface Ficha {
   quem: Fato[]; ligacoes: Fato[]; pessoas: PessoaFicha[]; publico: Fato[];
   contato: { emails: EmailPub[]; linkedin?: string; site?: string };
   historico: Fato[]; casos: CasoIndicado[]; agora: Fato[]; faltam: string[];
+  /** serviços que a conta pede, pelo radar do Big Data */
+  servicos: string[];
 }
 export interface DadosFicha {
   grafo: Grafo; contatos?: ContatoOrg[]; disparos?: Disparo[]; casos?: Caso[]; contratos?: (ContratoFicha & { fornecedor: string })[];
@@ -42,7 +44,7 @@ export function montarFicha(nome: string, d: DadosFicha): Ficha {
   const e: NoEmpresa | undefined = acharNo(d.grafo.empresas, nome);
   const a: NoAgencia | undefined = e ? undefined : acharNo(d.grafo.agencias, nome);
   const no = e || a;
-  const f: Ficha = { nome: no?.nome || nome, tipo: e ? 'empresa' : a ? 'agencia' : '', quem: [], ligacoes: [], pessoas: [], publico: [], contato: { emails: [] }, historico: [], casos: [], agora: [], faltam: [] };
+  const f: Ficha = { nome: no?.nome || nome, tipo: e ? 'empresa' : a ? 'agencia' : '', quem: [], ligacoes: [], pessoas: [], publico: [], contato: { emails: [] }, historico: [], casos: [], agora: [], faltam: [], servicos: e?.radar?.servicos || [] };
   const recente = (data?: string) => !!data && /^\d{4}-\d{2}/.test(data) && dias(data, d.hoje) >= 0 && dias(data, d.hoje) <= JANELA_AGORA;
 
   // quem é
