@@ -33,14 +33,21 @@ export function nomeLegivel(entrada: unknown): string {
 }
 
 /** Chave de comparação: sem acento, sem sufixo societário, só letras e números. */
+const memoChave = new Map<string, string>();
 export function chave(s: unknown): string {
-  return String(s ?? '')
+  const t = String(s ?? '');
+  const m = memoChave.get(t); if (m !== undefined) return m;
+  const r = t
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     .toLowerCase()
     .replace(/\b(ltda|s\/?a|eireli|me|epp|ss)\b/g, '')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
+  // os mesmos nomes se comparam milhares de vezes ao montar o mapa: a chave fica guardada (com teto, para não crescer sem fim)
+  if (memoChave.size > 20000) memoChave.clear();
+  memoChave.set(t, r);
+  return r;
 }
 
 export const slug = (s: unknown, max = 60): string => chave(s).replace(/\s+/g, '-').slice(0, max);

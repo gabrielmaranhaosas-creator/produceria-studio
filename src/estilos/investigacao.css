@@ -91,7 +91,25 @@
 /* radar */
 .iv .iv-radar{list-style:none;margin:16px 0 0;padding:0;display:grid;border-top:1px solid var(--line-strong)}
 .iv .iv-ld{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:16px;align-items:center;padding:14px 4px;border-bottom:1px solid var(--line)}
-.iv .iv-ldn{font:400 30px/1 var(--font-display);text-align:center;color:var(--ink)}
+.iv .iv-ldn{display:grid;gap:6px;justify-items:center}
+.iv .iv-ldn b{font:400 30px/1 var(--font-display);color:var(--ink)}
+.iv .iv-ldb{display:block;width:44px;height:3px;background:var(--line)}
+.iv .iv-ldb i{display:block;height:100%;background:var(--ink)}
+.iv .iv-ld.pronto{box-shadow:inset 3px 0 0 var(--ink)}
+.iv .iv-pa{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;font-size:12.5px;color:var(--ink)}
+.iv .iv-pa b{font-weight:600;letter-spacing:.02em}
+.iv .iv-pa>span:last-child{color:var(--ink-muted)}
+.iv .iv-pa.a-achar b{font-weight:400;text-decoration:underline dashed;text-underline-offset:3px}
+.iv .iv-rk{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--ink);color:var(--surface-000);font:600 11px/1 var(--font-text);vertical-align:2px}
+.iv .iv-pa-d p{margin:2px 0 0}
+.iv .iv-fu{display:grid;gap:6px;margin:14px 0 14px;max-width:760px}
+.iv .iv-fu-l{display:grid;grid-template-columns:200px minmax(0,1fr) 48px 40px;gap:12px;align-items:center;min-height:32px;padding:2px 8px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--ink);font:inherit;font-size:12.5px;text-align:left;cursor:pointer}
+.iv .iv-fu-l:hover{border-color:var(--line-strong)}
+.iv .iv-fu-l[aria-pressed=true]{border-color:var(--ink);background:var(--surface-100)}
+.iv .iv-fu-b{display:block;height:12px;background:var(--surface-200,var(--line))}
+.iv .iv-fu-b i{display:block;height:100%;background:var(--ink)}
+.iv .iv-fu-l b{font:400 20px/1 var(--font-display);text-align:right}
+@media (max-width:760px){.iv .iv-fu-l{grid-template-columns:minmax(0,1fr) 40px 36px}.iv .iv-fu-r{grid-column:1/-1}}
 .iv .iv-ldc{display:grid;gap:4px;min-width:0}
 .iv .iv-ld .lnk{padding:0;min-height:0;justify-self:start;text-align:left}
 .iv .iv-ld .iv-m{font-size:12px;color:var(--ink-muted)}
@@ -101,9 +119,7 @@
 .iv .iv-ld.on{background:var(--surface-100)}
 .iv .iv-radar-mais{margin:14px 0 0}
 
-/* rastro das extintas */
-.iv .iv-ln{list-style:none;margin:16px 0 0;padding:0;display:grid;border-top:1px solid var(--line-strong)}
-.iv .iv-ln>li{padding:14px 4px;border-bottom:1px solid var(--line)}
+/* linhagem das extintas (no dossiê) */
 .iv .iv-trilha{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .iv .iv-et{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:6px 14px;border-radius:40px;font:400 14px/1.2 var(--font-text);cursor:pointer;border:1px solid var(--line-strong);background:transparent;color:var(--ink)}
 .iv .iv-et i{font:400 9.5px/1 var(--font-text);letter-spacing:.12em;text-transform:uppercase;font-style:normal;color:var(--ink-muted)}
@@ -180,23 +196,8 @@
 .iv .mv-n.longe .mv-c{opacity:.4}
 .iv .mv-n.longe .mv-l{fill:var(--ink-muted)}
 /* tamanho do multiverso */
-.iv .iv-mv{margin:24px 0 8px;padding:20px 0 4px;border-top:1px solid var(--line)}
 .iv .iv-mv-h p{max-width:78ch;margin:4px 0 14px}
-.iv .iv-mv-lista{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-.iv .iv-mv-l{display:grid;grid-template-columns:140px minmax(0,1fr) 130px minmax(0,240px);gap:14px;align-items:center}
-.iv .iv-mv-g{font:400 11px/1.3 var(--font-text);letter-spacing:.12em;text-transform:uppercase;color:var(--ink)}
-.iv .iv-mv-b{display:flex;height:14px;background:var(--surface-200,transparent);border-bottom:1px solid var(--line)}
-.iv .iv-mv-b i{display:block;height:100%}
-.iv .iv-mv-b i.ab,.iv .iv-mv-leg i.ab{background:var(--ink)}
-.iv .iv-mv-b i.al,.iv .iv-mv-leg i.al{background:var(--line-strong)}
-.iv .iv-mv-b i.fo,.iv .iv-mv-leg i.fo{background:repeating-linear-gradient(90deg,var(--line-strong) 0 2px,transparent 2px 5px)}
-.iv .iv-mv-n{display:flex;align-items:baseline;gap:6px;white-space:nowrap}
-.iv .iv-mv-n b{font:400 22px/1 var(--font-display)}
-.iv .iv-mv-l.fora .iv-mv-g{color:var(--ink-muted)}
-.iv .iv-mv-leg{display:flex;flex-wrap:wrap;gap:6px 18px;margin:12px 0 0}
-.iv .iv-mv-leg span{display:inline-flex;align-items:center;gap:6px}
-.iv .iv-mv-leg i{display:inline-block;width:18px;height:10px}
-@media (max-width:760px){.iv .iv-mv-l{grid-template-columns:auto minmax(0,1fr) auto;gap:10px}.iv .iv-mv-g{white-space:nowrap;font-size:10px}.iv .iv-mv-t{grid-column:1/-1;margin-top:-6px}.iv .iv-baixar{margin-left:0}}
+@media (max-width:760px){.iv .iv-baixar{margin-left:0}}
 
 /* Multiverso: visão radial da reação. Semente no centro, uma elipse por ramificação, nomes na horizontal */
 .iv .iv-rd{position:relative;height:clamp(520px,calc(100vh - 150px),880px);border:1px solid var(--line);background:var(--surface-100);overflow:hidden;border-radius:4px}
@@ -238,6 +239,11 @@
 .iv .iv-rd-leg button[aria-pressed=false]{color:var(--ink-muted);text-decoration:line-through;border-style:dashed;opacity:.7}
 .iv .iv-rd-leg button:hover{border-color:var(--ink)}
 .iv .iv-rd-leg i{display:inline-block;width:10px;height:10px;border-radius:50%;border:1.5px solid var(--ink)}
+.iv .iv-rd-leg .iv-rd-rk{display:inline-flex;align-items:center;gap:6px;text-transform:none;letter-spacing:0;font-size:11px}
+.iv .iv-rd-leg .iv-rd-rk i{display:inline-grid;place-items:center;width:15px;height:15px;border:0;background:var(--ink);color:var(--surface-000);font:600 9px/1 var(--font-text);font-style:normal}
+.iv .mv-rk circle{fill:var(--ink);stroke:var(--surface-000);stroke-width:1.5}
+.iv .mv-rk text{fill:var(--surface-000);font:600 9px/1 var(--font-text);text-anchor:middle;pointer-events:none}
+.iv .mv-n.oculto .mv-rk,.iv .mv-n.apaga .mv-rk{opacity:.25}
 .iv .iv-rd-leg i.ag{background:var(--ink)}
 .iv .iv-rd-leg i.em{background:var(--surface-200)}
 .iv .iv-rd-leg i.pe{width:7px;height:7px;border:0;background:var(--ink-muted)}

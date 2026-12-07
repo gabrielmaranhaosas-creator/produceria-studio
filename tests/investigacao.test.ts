@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { citados, montarCaso, linhagem, montarUniverso, reacao, caminho, leads, buscarNo, novidades, chegadas, idDeOrg, ORIGEM, type PessoaInv, type OrgInv, type OrgGrafo } from '../src/lib/investigacao';
+import { citados, montarCaso, linhagem, montarUniverso, reacao, caminho, leads, buscarNo, novidades, chegadas, idDeOrg, semEmpresa, proximaAcao, ORIGEM, type PessoaInv, type OrgInv, type OrgGrafo } from '../src/lib/investigacao';
+import { chave } from '../src/lib/nomes';
 
 const equipe: PessoaInv[] = [
   { id: 'pe-renato-siqueira', nome: 'Renato Siqueira', organizacao: 'PRODUCERIA', trajetoria: 'Suno United Creators (2018-2023); F.biz (2015-2018)' },
@@ -76,6 +77,36 @@ describe('Investigação: reação em cadeia', () => {
     expect(R2.geracoes[1].map((r) => r.id).sort()).toEqual(['o:lola tbwa', 'p:pe-gn', 'p:pe-nat']);
     expect(buscarNo(U, 'nat')[0].id).toBe('o:natura');
   });
+  it('cliente atual vira expansão, contato sem empresa fica fora do radar, e o sinal real fica guardado', () => {
+    const V = montarUniverso({
+      agencias: [org('Lola\\TBWA', [{ empresa: 'Natura', agencia: 'Lola\\TBWA', disciplina: 'conta criativa', data: '2026-10-20', fonte: 'https://x' }]), org('Suno United Creators')],
+      empresas: [org('Natura')],
+      pessoas: [...equipe, ...contatos, { id: 'pe-solto', nome: 'Contato Solto', cargo: 'Diretora de criação', conexao: 'Ponte PRODUCERIA: Renato Siqueira' }],
+      orgsInv: agencias, alvos: [{ nome: 'Suno United Creators', status: 'Cliente' }], hoje: '2026-11-17',
+    });
+    const suno = V.nos.get('o:suno united creators')!;
+    expect(suno.cliente).toBe(true);
+    expect(suno.fatos).toContain('Cliente atual: expansão da conta, não prospecção');
+    expect(V.nos.get('p:pe-ana')!.fatos.join(' ')).toMatch(/Trabalha num cliente atual \(Suno United Creators\)/);
+    expect(semEmpresa(V.nos.get('p:pe-solto')!)).toBe(true);
+    expect(V.nos.get('o:natura')!.sinal).toMatch(/^Mudou de agência: Lola/);
+    const L = leads(V, reacao(V, ORIGEM, [100, 100, 100, 100]));
+    expect(L.some((x) => x.id === 'o:suno united creators' || x.id === 'p:pe-ana')).toBe(false);
+    expect(L.some((x) => x.id === 'p:pe-solto')).toBe(false);
+    expect(L.some((x) => x.id === 'o:natura')).toBe(true);
+  });
+  it('próxima ação: apresentação pela ponte, abordagem pelo contato publicado, senão achar o contato', () => {
+    const marta = U.nos.get('p:pe-marta')!, nat = U.nos.get('p:pe-nat')!, natura = U.nos.get('o:natura')!;
+    expect(proximaAcao(U, marta, {})).toMatchObject({ acao: 'apresentar', caminho: true });
+    expect(proximaAcao(U, nat, { linkedin: true })).toMatchObject({ acao: 'abordar', texto: 'Abordar pelo LinkedIn', pronto: false });
+    expect(proximaAcao(U, natura, { email: true })).toMatchObject({ acao: 'abordar', texto: 'Abordar por e-mail, citando o sinal recente', pronto: true, sinal: true });
+    expect(proximaAcao(U, natura, {})).toMatchObject({ acao: 'achar', caminho: false, pronto: false });
+  });
+  it('a chave normaliza igual com e sem memória', () => {
+    expect(chave('Agência  São Paulo LTDA')).toBe('agencia sao paulo');
+    expect(chave('Agência  São Paulo LTDA')).toBe('agencia sao paulo');
+    expect(chave(undefined)).toBe('');
+  });
 });
 
 describe('Investigação: a tela', () => {
@@ -92,6 +123,9 @@ describe('Investigação: a tela', () => {
     expect(raiz.querySelector('.iv-quadro .iv-zero')).toBeTruthy();
     expect(raiz.querySelector('.iv-dos.ext .iv-car')?.textContent).toBe('Extinta');
     expect(raiz.querySelectorAll('.iv-radar .iv-ld').length).toBeGreaterThan(0);
+    expect(raiz.querySelectorAll('#ivFu [data-lf]').length).toBe(4); // funil: possibilidades, caminho, sinal, prontos
+    expect(raiz.querySelector('.iv-radar .iv-pa b')?.textContent).toMatch(/Pedir apresentação|Abordar direto|Achar o contato/);
+    expect(raiz.querySelector('#ivG, #ivLn, #ivMv')).toBeNull(); // gráficos, extintas e tamanho saíram da tela
     const ana = raiz.querySelector<HTMLElement>('.iv-quadro [data-n="p:pe-ana"]')!;
     ana.click();
     expect(raiz.querySelector('.iv-dossie h3')?.textContent).toBe('Ana Lima Alves');

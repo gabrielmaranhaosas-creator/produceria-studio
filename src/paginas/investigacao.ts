@@ -3,16 +3,16 @@
 // agência extinta virou qual. Cada ponto ganha uma nota de possibilidade de negócio e pode ir direto para a Captação.
 import { esc, dt } from '../lib/formato';
 import { hoje as hojeISO, addDias } from '../lib/datas';
-import { slug } from '../lib/nomes';
+import { slug, mesmaEmpresa } from '../lib/nomes';
 import { banco, lerBase, type Colecao } from '../lib/db';
 import { montarGrafo, NIVEIS, type MercadoBase, type MovimentoBase, type EmpresaMapa, type AgenciaMapa, type PessoaMapa } from '../lib/grafo';
-import { montarUniverso, reacao, caminho, leads, buscarNo, linhagem, novidades, chegadas, multiverso, ordenarReacao, dadosDoArquivo, ilhas, atalhos, ehEquipe, ORIGEM, TIPOS_LIGACAO, type Novidades, type Ramo, type Universo, type Reacao, type NoU, type PessoaInv, type OrgInv, type Multiverso, type LigacaoInv, type Missao, type TipoLigacao } from '../lib/investigacao';
+import { semEmpresa, proximaAcao, ROT_ACAO, type ProximaAcao, montarUniverso, reacao, caminho, leads, buscarNo, linhagem, novidades, chegadas, multiverso, ordenarReacao, dadosDoArquivo, ilhas, atalhos, ehEquipe, ORIGEM, TIPOS_LIGACAO, type Novidades, type Ramo, type Universo, type Reacao, type NoU, type PessoaInv, type OrgInv, type Multiverso, type LigacaoInv, type Missao, type TipoLigacao } from '../lib/investigacao';
 import { htmlDoMapa, fontesDaPagina } from '../lib/mapa-arquivo';
 import { baixarArquivo } from './oficina';
 import type { Alvo } from '../lib/tipos';
 import { contatoDaOrg, levarPara, focoPendente, FOCO_MV, type ContatoOrg } from '../lib/comercial';
 import { seletor, elDe, comId, mensagem } from './dom';
-import { kpis, numero, vazio, barras, painel, sugerir, irPara, barrasFaceta, filtrarFacetas, etiquetasFiltro, cliqueFaceta, type Facetas } from '../componentes';
+import { kpis, numero, vazio, sugerir, irPara } from '../componentes';
 
 const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return 'fonte'; } };
 const link = (u: string | undefined, t: string) => (u && /^https?:/.test(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)} ↗<span class="sr"> (abre em nova aba)</span></a>` : '');
@@ -21,6 +21,8 @@ const ROT: Record<string, string> = Object.fromEntries(NIVEIS.map(([n, t]) => [n
 const TIPO: Record<string, string> = { origem: 'Ponto zero', empresa: 'Anunciante', agencia: 'Agência', pessoa: 'Pessoa' };
 const GER = ['Ponto de partida', '1ª ramificação', '2ª ramificação', '3ª ramificação', '4ª ramificação'];
 const LIMITES = [10, 14, 18, 14];
+/** Nome da ramificação, também além da 4ª (no "Tudo" a reação vai até onde as ligações alcançam). */
+const gerRot = (g: number) => GER[g] || `${g}ª ramificação`;
 /** "1 pessoa" / "2 pessoas" */
 const pl = (n: number, um: string, varios: string) => (n === 1 ? um : varios);
 const ROT_MISSAO: Record<Missao['tipo'], string> = { juntar: 'Juntar', trajetoria: 'Trajetória', equipe: 'Equipe', agencia: 'Agência', setor: 'Pista' };
@@ -42,26 +44,21 @@ export function montar(root: HTMLElement): () => void {
  <div class="iv-mesa" id="ivMesa">
   <div class="iv-rd" id="ivRd" role="region" aria-label="Multiverso: o ponto de partida no centro, uma volta por ramificação"><svg class="iv-rd-s" id="ivRdS" role="group" aria-label="Pontos da reação"><g id="ivRdG"></g></svg>
    <div class="iv-rd-z" role="group" aria-label="Zoom"><button type="button" data-zoom="1.4" aria-label="Aproximar">+</button><button type="button" data-zoom="0.7" aria-label="Afastar">−</button><button type="button" data-zoom="0" aria-label="Ver a reação inteira">⌂</button></div>
-   <div class="iv-rd-leg" role="group" aria-label="Mostrar no mapa"><span class="iv-rd-lt">Mostrar</span><button type="button" data-tf="ag" aria-pressed="true"><i class="ag"></i>agências</button><button type="button" data-tf="em" aria-pressed="true"><i class="em"></i>anunciantes</button><button type="button" data-tf="pe" aria-pressed="true"><i class="pe"></i>pessoas</button><button type="button" data-tf="ct" aria-pressed="true"><i class="ct"></i>contratam produção</button><button type="button" class="iv-pg" id="ivPg" data-pg aria-pressed="false" title="Mostrar só quem contrata produção gráfica: pessoas pelo cargo (produtor gráfico, trade, PDV, visual merchandising), casas onde elas estão e marcas de ponto de venda. Gráficas são fornecedoras e ficam de fora."><i class="pg"></i>contratam produção gráfica <b class="num" id="ivPgN"></b></button></div>
+   <div class="iv-rd-leg" role="group" aria-label="Mostrar no mapa"><span class="iv-rd-lt">Mostrar</span><button type="button" data-tf="ag" aria-pressed="true"><i class="ag"></i>agências</button><button type="button" data-tf="em" aria-pressed="true"><i class="em"></i>anunciantes</button><button type="button" data-tf="pe" aria-pressed="true"><i class="pe"></i>pessoas</button><button type="button" data-tf="ct" aria-pressed="true"><i class="ct"></i>contratam produção</button><button type="button" class="iv-pg" id="ivPg" data-pg aria-pressed="false" title="Mostrar só quem contrata produção gráfica: pessoas pelo cargo (produtor gráfico, trade, PDV, visual merchandising), casas onde elas estão e marcas de ponto de venda. Gráficas são fornecedoras e ficam de fora."><i class="pg"></i>contratam produção gráfica <b class="num" id="ivPgN"></b></button><span class="iv-rd-lt iv-rd-rk"><i aria-hidden="true">1</i>os 10 mais fortes do radar</span></div>
    <div class="iv-tip" id="ivTip" role="tooltip" hidden></div></div>
   <div class="iv-rolo" id="ivRolo" tabindex="0" role="region" aria-label="Quadro da reação em cadeia, rola por dentro"><section class="iv-quadro" id="ivQd"></section></div>
   <aside class="iv-ficha" id="ivFi" aria-live="polite" aria-label="Dossiê do ponto escolhido"></aside>
  </div>
  <p class="sr" id="ivLive" aria-live="polite"></p>
  <section class="iv-hoje" id="ivH" aria-label="O que chegou no mapa" hidden></section>
- <section class="iv-mv" id="ivMv" aria-labelledby="ivMvT"></section>
  <section class="iv-pon" id="ivPt" aria-labelledby="ivPtT"></section>
- <section aria-labelledby="ivLT"><h2 class="iv-h" id="ivLT">Radar de prospecção</h2><p class="note">As possibilidades de negócio desta reação, da mais forte para a mais fraca. A força soma a nota do ponto (quem contrata produção, conta que acabou de mudar, encaixe do craft, ponte com a PRODUCERIA), quantos caminhos chegam nele e a distância do ponto de partida.</p><div class="seg sm" id="ivLF" role="group" aria-label="Mostrar no radar"><button type="button" data-lf="" aria-pressed="true">Tudo</button><button type="button" data-lf="novo" aria-pressed="false">Novos</button><button type="button" data-lf="org" aria-pressed="false">Empresas e agências</button><button type="button" data-lf="pessoa" aria-pressed="false">Pessoas</button><button type="button" data-lf="nova" aria-pressed="false">Sem ponte ainda</button></div><div id="ivLE"></div><ol class="iv-radar" id="ivL"></ol><p class="iv-radar-mais" id="ivLM"></p></section>
- <section aria-labelledby="ivGT"><h2 class="iv-h" id="ivGT">Gráficos da reação</h2><div id="ivG"></div></section>
- <section aria-labelledby="ivXT"><h2 class="iv-h" id="ivXT">Rastro das agências extintas</h2><p class="note">Agência que fechou ou mudou de nome não é beco sem saída: a reação segue para a casa que herdou contas e equipe.</p><div id="ivLn"></div></section>
+ <section class="iv-rdr" aria-labelledby="ivLT"><h2 class="iv-h" id="ivLT">Radar de prospecção</h2><p class="note">As possibilidades de negócio desta reação, da mais forte para a mais fraca, cada uma com a próxima ação: pedir apresentação a quem da equipe conhece, abordar direto pelo contato publicado ou, sem nenhum dos dois, achar o contato antes. Pronto quer dizer caminho de contato e um sinal recente (conta nova, troca de agência, notícia).</p>
+  <div class="iv-fu" id="ivFu" role="group" aria-label="Funil do radar: clique para filtrar"></div>
+  <div class="seg sm" id="ivLF" role="group" aria-label="Mostrar no radar"><button type="button" data-lf="" aria-pressed="true">Tudo</button><button type="button" data-lf="pronto" aria-pressed="false">Prontos</button><button type="button" data-lf="apresentar" aria-pressed="false">Pedir apresentação</button><button type="button" data-lf="abordar" aria-pressed="false">Abordar direto</button><button type="button" data-lf="achar" aria-pressed="false">Achar o contato</button><button type="button" data-lf="novo" aria-pressed="false">Novos</button></div><p class="note" id="ivLE"></p><ol class="iv-radar" id="ivL"></ol><p class="iv-radar-mais" id="ivLM"></p></section>
 </div>`;
   const $ = seletor(root);
   let mercado: MercadoBase | null = null, movs: MovimentoBase[] = [], emp: (EmpresaMapa & OrgInv)[] = [], ags: (AgenciaMapa & OrgInv)[] = [], pes: PessoaInv[] = [], alvos: Alvo[] = [];
   let U: Universo = montarUniverso({ empresas: [], agencias: [], pessoas: [], orgsInv: [] });
-  const fcR: Facetas = {};
-  const gat = (f: string) => /^Conta nova|^Mudou de agência/.test(f) ? 'Conta nova ou mudança' : /^Encaixe/.test(f) ? 'Encaixe do craft' : /^Contrata/.test(f) ? 'Quem contrata produção' : /ponte/i.test(f) ? 'Ponte com a PRODUCERIA' : /maior anunciante/.test(f) ? 'Grande anunciante' : /Independente/.test(f) ? 'Agência independente' : '';
-  type Ld = ReturnType<typeof leads>[number];
-  const CR = { tipo: (x: Ld) => (x.no.tipo === 'pessoa' ? 'Pessoa · ' + (ROT[x.no.nivel || ''] || '') : TIPO[x.no.tipo]), gat: (x: Ld) => [...new Set(x.no.fatos.map(gat).filter(Boolean))], ger: (x: Ld) => GER[x.ger] || '' };
   let R: Reacao = reacao(U, ORIGEM), M: Multiverso = multiverso(U, ORIGEM, R), G: Reacao['geracoes'] = ordenarReacao(R), sel = '', ab = 1, lf = '', lim = 10, rastroIds: string[] = [ORIGEM], colAlvos: Colecao<Alvo> | null = null;
   const offs: (() => void)[] = [];
   // pontes: ligações registradas no Studio, a aba do painel e o rascunho do formulário (sobrevive às atualizações)
@@ -96,6 +93,15 @@ export function montar(root: HTMLElement): () => void {
   const novo = (id: string) => novos.has(id) && !visto.has(id);
   const naoVistos = () => [...novos].filter((id) => !visto.has(id)).length;
   const no = (id: string) => U.nos.get(id);
+  /** A casa onde a pessoa trabalha hoje (não a conta que ela atende nem por onde passou); para organização, ela mesma. */
+  const casaDe = (n: NoU): NoU | undefined => n.tipo !== 'pessoa' ? n : (U.adj.get(n.id) || []).map((a) => (a.rotulo !== 'passou por' ? no(a.b) : undefined)).find((y) => !!y && y.tipo !== 'pessoa' && y.tipo !== 'origem' && y.nome === n.org);
+  const ehCliente = (n: NoU) => !!casaDe(n)?.cliente;
+  /** A próxima ação do ponto, pelo que o mapa e os contatos publicados já têm. */
+  const acaoDe = (n: NoU): ProximaAcao => proximaAcao(U, n, { email: emailsDe(n).emails.length > 0, linkedin: !!linkedinDe(n) });
+  /** Os 10 mais fortes do radar ganham número no multiverso e na lista: o mapa e o radar se leem juntos. */
+  let topo = new Map<string, number>();
+  /** Filtros do radar que não estão nos botões (vêm dos indicadores e do funil). */
+  const ROT_LF: Record<string, string> = { contrata: 'pessoas que contratam produção', caminho: 'com caminho de contato', sinal: 'com sinal recente' };
   const ramos = () => new Map(R.geracoes.flat().map((r) => [r.id, r]));
 
   /** O que identifica um ponto, em destaque: tipo, cargo e organização (pessoa) ou setor e grupo (organização). */
@@ -117,26 +123,26 @@ export function montar(root: HTMLElement): () => void {
   function render() {
     N = novidades(U, movs, foco); novos = new Set([...N.pessoas, ...N.orgs]);
     hoje();
-    const L = leads(U, R), todos = R.geracoes.flat();
-    const portas = L.filter((x) => x.no.nivel === 'contrata').length, gat = L.filter((x) => x.no.recente).length;
-    const orgsU = [...U.nos.values()].filter((n) => n.tipo !== 'pessoa' && n.tipo !== 'origem').length, pesU = [...U.nos.values()].filter((n) => n.tipo === 'pessoa').length;
+    const L = leads(U, R);
+    topo = new Map(L.slice(0, 10).map((x, i) => [x.id, i + 1]));
+    const A = L.map((x) => acaoDe(x.no)), portas = L.filter((x) => x.no.nivel === 'contrata').length, cam = A.filter((a) => a.caminho).length, prontos = A.filter((a) => a.pronto).length;
     $('#ivK').innerHTML = kpis([
-      { rotulo: 'Pontos no mapa', valor: numero(String(U.nos.size - 1)), nota: `${orgsU} organizações e ${pesU} pessoas, de todas as fontes`, kpi: 'mv', acao: 'Ver o tamanho do multiverso' },
-      { rotulo: 'Possibilidades na reação', kpi: 'radar', acao: 'Ver no radar', valor: numero(String(L.length)), nota: `em ${R.geracoes.length - 1} ${pl(R.geracoes.length - 1, 'ramificação', 'ramificações')} · ${M.fora} fora de alcance` },
-      { rotulo: 'Portas que contratam', kpi: 'pessoa', ativo: lf === 'pessoa', acao: 'Ver as pessoas no radar', valor: numero(String(portas)), nota: `${pl(portas, 'pessoa que pede', 'pessoas que pedem')} orçamento de produção` },
-      { rotulo: 'Gatilhos recentes', kpi: 'hoje', acao: 'Ver o que chegou', valor: numero(String(gat)), nota: `${pl(gat, 'conta nova ou mudança', 'contas novas ou mudanças')} nos últimos 120 dias` },
+      { rotulo: 'Possibilidades na reação', kpi: 'radar', acao: 'Ver no radar', valor: numero(String(L.length)), nota: `em ${R.geracoes.length - 1} ${pl(R.geracoes.length - 1, 'ramificação', 'ramificações')} · ${M.fora} pontos fora de alcance` },
+      { rotulo: 'Com caminho de contato', kpi: 'caminho', ativo: lf === 'caminho', acao: 'Ver quem tem caminho', valor: numero(String(cam)), nota: `ponte da equipe, e-mail ou LinkedIn · ${L.length - cam} sem contato` },
+      { rotulo: 'Prontos para abordar', kpi: 'pronto', ativo: lf === 'pronto', acao: 'Ver os prontos', valor: numero(String(prontos)), nota: 'caminho de contato e sinal recente' },
+      { rotulo: 'Portas que contratam', kpi: 'contrata', ativo: lf === 'contrata', acao: 'Ver as pessoas que contratam', valor: numero(String(portas)), nota: `${pl(portas, 'pessoa que pede', 'pessoas que pedem')} orçamento de produção` },
     ]);
     $('#ivR').innerHTML = rastroIds.map((id, i) => { const n = no(id); return n ? `${i ? '<span class="iv-seta" aria-hidden="true">→</span>' : ''}<button type="button" class="chip sm" data-s="${esc(id)}" aria-current="${id === R.semente}">${esc(curto(n.nome, 28))}</button>` : ''; }).join('');
     if (U.nos.size <= 1) {
       $('#ivQd').innerHTML = vazio({ titulo: 'Carregando o mapa', texto: 'Juntando contas, movimentações, empresas, agências e pessoas do Big Data.' });
-      $('#ivL').innerHTML = ''; $('#ivG').innerHTML = ''; $('#ivFi').innerHTML = ''; $('#ivLn').innerHTML = ''; vazioAntes = true; return;
+      $('#ivL').innerHTML = ''; $('#ivFu').innerHTML = ''; $('#ivFi').innerHTML = ''; vazioAntes = true; return;
     }
     // cada ramificação na ordem dos pais: os filhos de um mesmo ponto ficam juntos, sob o nome dele, e os fios não se cruzam
     const col = (g: number) => {
       const l = G[g] || [], alc = M.camadas[g]?.ids.length ?? l.length;
       let ult = '', h = '';
       for (const r of l) { const p = g > 1 ? r.pais[0]?.id || '' : ''; if (p && p !== ult) h += `<p class="iv-grupo" title="${esc(no(p)?.nome || '')}">de ${esc(curto(no(p)?.nome || '', 30))}</p>`; ult = p; h += cartao(no(r.id)!, r.forca); }
-      return `<div class="iv-col" style="--g:${g}"><h3 class="iv-ct">${GER[g]} <span>${l.length}${g && alc > l.length ? ` de ${alc}` : ''}</span></h3>${h}${g && alc > l.length ? `<p class="iv-m iv-mais">+${alc - l.length} pontos mais fracos nesta ramificação${ab === 1 ? ' · use "Ampla" para abrir mais' : ''}</p>` : ''}</div>`;
+      return `<div class="iv-col" style="--g:${g}"><h3 class="iv-ct">${gerRot(g)} <span>${l.length}${g && alc > l.length ? ` de ${alc}` : ''}</span></h3>${h}${g && alc > l.length ? `<p class="iv-m iv-mais">+${alc - l.length} pontos mais fracos nesta ramificação${ab === 1 ? ' · use "Ampla" para abrir mais' : ''}</p>` : ''}</div>`;
     };
     const n = R.geracoes.length;
     $('#ivQd').style.setProperty('--iv-grade', `minmax(0,.7fr) repeat(${Math.max(1, n - 1)},minmax(0,1fr))`);
@@ -152,7 +158,8 @@ export function montar(root: HTMLElement): () => void {
     const mv = $('#ivRd');
     if (q.classList.contains('entra')) mv.classList.add('entra'); else mv.classList.remove('entra');
     if (performance.now() < animarAte) { vk = 1; vx = 0; vy = 0; }
-    radial(); acender(); desenhar(); ficha(); radar(L); graficos(L, todos.length); extintas(); tamanho(); pontes();
+    $('#ivFoN').textContent = String(M.fora);
+    radial(); acender(); desenhar(); ficha(); radar(L); pontes();
   }
 
   /** Aplica a visão (multiverso ou colunas) nos controles e na mesa. */
@@ -193,7 +200,7 @@ export function montar(root: HTMLElement): () => void {
     const faixas = Math.max(1, Math.ceil(lf.length / 160)), pf = (2 * Math.PI) / Math.max(1, lf.length), vf = Math.max(1.4, Math.min(rx(Gt), ry(Gt)) * pf * faixas * 0.42);
     lf.forEach((n, i) => { const a = -Math.PI / 2 + i * pf, k = 1 + (i % faixas) * 0.035; pos.set(n.id, { x: cx + Math.cos(a) * rx(Gt) * k, y: cy + Math.sin(a) * ry(Gt) * k, a, g: -1, r: Math.min(tam(n, n.nota * 0.6) * 0.8, vf) }); });
     let h = '';
-    const voltas: [number, string][] = []; for (let g = 1; g <= G; g++) voltas.push([g, `${GER[g]} · ${R.geracoes[g].length}${R.ocultos[g] ? ` de ${R.geracoes[g].length + R.ocultos[g]}` : ''}`]);
+    const voltas: [number, string][] = []; for (let g = 1; g <= G; g++) voltas.push([g, `${gerRot(g)} · ${R.geracoes[g].length}${R.ocultos[g] ? ` de ${R.geracoes[g].length + R.ocultos[g]}` : ''}`]);
     if (lf.length) voltas.push([Gt, '']); // a volta de fora não leva nome: os pontos ocupam o topo, e o botão traz a contagem
     // o nome de cada volta alterna entre o topo e a base, para as voltas vizinhas não se encavalarem
     for (let i = voltas.length - 1; i >= 0; i--) { const [g, t] = voltas[i], y = i % 2 ? cy + ry(g) + 14 : cy - ry(g) - 6; h += `<ellipse class="mv-anel${lf.length && g === Gt ? ' fora' : ''}" cx="${cx}" cy="${cy}" rx="${rx(g)}" ry="${ry(g)}"></ellipse>${t ? `<text class="mv-anel-t" data-y="${y.toFixed(1)}" x="${cx}" y="${y.toFixed(1)}">${t}</text>` : ''}`; }
@@ -209,7 +216,7 @@ export function montar(root: HTMLElement): () => void {
       const x = { id, forca: forcaR.get(id) ?? 0 }, n = no(x.id), q = pos.get(x.id); if (!n || !q) continue;
       const dir = Math.cos(q.a) >= 0 || q.g === 0, cls = n.tipo === 'origem' ? 'zero' : n.tipo === 'pessoa' ? `pe${n.nivel === 'contrata' ? ' ct' : ''}` : n.tipo === 'agencia' ? 'ag' : 'em';
       const lab = q.g === 0 ? `<text class="mv-l mostra fixo" x="${q.x}" y="${q.y + q.r + 16}" text-anchor="middle">${esc(n.tipo === 'origem' ? 'PRODUCERIA' : curto(n.nome, 30))}</text>` : `<text class="mv-l" x="${(q.x + (dir ? q.r + 5 : -q.r - 5)).toFixed(1)}" y="${(q.y + 4).toFixed(1)}" text-anchor="${dir ? 'start' : 'end'}">${esc(curto(n.nome, 28))}</text>`;
-      nos += `<g data-t="${chaveTipo(n)}" class="mv-n ${cls}${q.g < 0 ? ' longe' : ''}${n.extinta ? ' ext' : ''}${novo(x.id) ? ' novo' : ''}${n.alvo ? ' alvo' : ''}" data-n="${esc(x.id)}" tabindex="0" role="button" aria-label="${esc(`${n.nome}, ${TIPO[n.tipo]}${n.tipo === 'pessoa' && n.sub ? ', ' + n.sub : ''}${q.g < 0 ? ', fora de alcance' : q.g ? ', ' + GER[q.g] + ', força ' + x.forca : ''}`)}" style="--g:${q.g}">${novo(x.id) ? `<circle class="mv-pulso" cx="${q.x}" cy="${q.y}" r="${q.r + 4}"></circle>` : ''}<circle class="mv-c" cx="${q.x}" cy="${q.y}" r="${q.r}"></circle>${lab}</g>`;
+      nos += `<g data-t="${chaveTipo(n)}" class="mv-n ${cls}${q.g < 0 ? ' longe' : ''}${n.extinta ? ' ext' : ''}${novo(x.id) ? ' novo' : ''}${n.alvo ? ' alvo' : ''}" data-n="${esc(x.id)}" tabindex="0" role="button" aria-label="${esc(`${topo.has(x.id) ? `${topo.get(x.id)}º do radar, ` : ''}${n.nome}, ${TIPO[n.tipo]}${n.tipo === 'pessoa' && n.sub ? ', ' + n.sub : ''}${q.g < 0 ? ', fora de alcance' : q.g ? ', ' + gerRot(q.g) + ', força ' + x.forca : ''}`)}" style="--g:${q.g}">${novo(x.id) ? `<circle class="mv-pulso" cx="${q.x}" cy="${q.y}" r="${q.r + 4}"></circle>` : ''}<circle class="mv-c" cx="${q.x}" cy="${q.y}" r="${q.r}"></circle>${topo.has(x.id) ? `<g class="mv-rk" aria-hidden="true"><circle cx="${(q.x + q.r * 0.75).toFixed(1)}" cy="${(q.y - q.r * 0.75).toFixed(1)}" r="7.5"></circle><text x="${(q.x + q.r * 0.75).toFixed(1)}" y="${(q.y - q.r * 0.75 + 3.2).toFixed(1)}">${topo.get(x.id)}</text></g>` : ''}${lab}</g>`;
     }
     g0.innerHTML = `<g class="mv-aneis">${h}</g><g class="mv-fios">${fios}</g><g class="mv-nos">${nos}</g>`;
     filtrar(); mover(false); rotulos();
@@ -242,9 +249,9 @@ export function montar(root: HTMLElement): () => void {
     viz.forEach((v) => root.querySelector(`#ivRdG [data-n="${CSS.escape(v)}"]`)?.classList.add('hv'));
     const n = no(id); if (!n) { tip.hidden = true; return; }
     const r = ramos().get(id), { emails } = emailsDe(n), li = linkedinDe(n);
-    const onde = n.tipo === 'origem' ? 'Ponto zero' : r ? GER[r.ger] || r.ger + 'ª ramificação' : 'Fora de alcance';
+    const onde = n.tipo === 'origem' ? 'Ponto zero' : r ? gerRot(r.ger) || r.ger + 'ª ramificação' : 'Fora de alcance';
     const quem = n.tipo === 'pessoa' ? [n.sub, n.org].filter(Boolean).join(' · ') : n.sub.split(' · ').filter((x) => x && !/^(Agência|Anunciante|Organização)$/.test(x)).join(' · ');
-    tip.innerHTML = `<span class="iv-tip-k">${esc(TIPO[n.tipo])} · ${esc(onde)}${r && r.ger ? ` · força ${r.forca}` : ''}</span><b>${esc(n.nome)}</b>${quem ? `<span>${esc(curto(quem, 70))}</span>` : ''}${n.tipo !== 'origem' ? `<span class="iv-tip-c">${emails.length ? `✉ ${emails.length} e-mail${emails.length > 1 ? 's' : ''}${n.tipo === 'pessoa' ? ' da empresa' : ''}` : 'sem e-mail publicado'}${li ? ' · LinkedIn' : ''} · ${viz.size - 1} ${pl(viz.size - 1, 'ligação', 'ligações')} no mapa</span>` : ''}<span class="iv-tip-a">Clique abre o dossiê · duplo clique parte daqui</span>`;
+    tip.innerHTML = `<span class="iv-tip-k">${esc(TIPO[n.tipo])} · ${esc(onde)}${r && r.ger ? ` · força ${r.forca}` : ''}</span><b>${esc(n.nome)}</b>${quem ? `<span>${esc(curto(quem, 70))}</span>` : ''}${n.tipo !== 'origem' ? `<span class="iv-tip-c">${emails.length ? `✉ ${emails.length} e-mail${emails.length > 1 ? 's' : ''}${n.tipo === 'pessoa' ? ' da empresa' : ''}` : 'sem e-mail publicado'}${li ? ' · LinkedIn' : ''} · ${viz.size - 1} ${pl(viz.size - 1, 'ligação', 'ligações')} no mapa</span>` : ''}${r && r.ger && !n.extinta && !n.cliente && !n.naConta && !semEmpresa(n) ? `<span class="iv-tip-c">Próxima ação: ${esc(ROT_ACAO[acaoDe(n).acao])}${acaoDe(n).pronto ? ' · pronto' : ''}</span>` : ''}<span class="iv-tip-a">Clique abre o dossiê · duplo clique parte daqui</span>`;
     tip.hidden = false; if (ev) posTip(ev);
   }
   function posTip(ev: PointerEvent) {
@@ -280,7 +287,7 @@ export function montar(root: HTMLElement): () => void {
     // prioridade: caminho aceso, 1ª ramificação (as portas da reação), força; os fora de alcance por último
     const peso = (id: string) => { const q = pos.get(id)!; return q.g < 0 ? -1 : (rm.get(id)?.forca || 0) + (q.g === 1 ? 100 : 0); };
     const ids = [...pos.keys()].filter((id) => pos.get(id)!.g !== 0).sort((a, b) => Number(!!viz?.has(b)) - Number(!!viz?.has(a)) || peso(b) - peso(a));
-    // os nomes das voltas entram logo depois da 1ª ramificação: o que bater num nome já posto some (o quadro "Tamanho do multiverso" traz todos)
+    // os nomes das voltas entram logo depois da 1ª ramificação: o que bater num nome já posto some (os indicadores e o radar trazem as contagens)
     let voltas = false;
     const nomesDasVoltas = () => { voltas = true;
       root.querySelectorAll<SVGTextElement>('#ivRdG .mv-anel-t').forEach((el) => {
@@ -362,22 +369,6 @@ export function montar(root: HTMLElement): () => void {
       <p class="note">Barra: pessoas que a coleta gravou. Selo: trocas de conta noticiadas. Clique num dia para ver o que chegou nele.</p></div>`;
   }
 
-  /** O tamanho do multiverso: quantos pontos cada ramificação alcança, quantos a reação abriu e quantos ficam fora. */
-  function tamanho() {
-    const el = $('#ivMv'); if (U.nos.size <= 1) { el.innerHTML = ''; return; }
-    const C = M.camadas.slice(1), max = Math.max(1, ...C.map((c) => c.ids.length)), nome = no(M.semente)?.nome || '';
-    const pc = (n: number) => `${Math.max(n ? 0.6 : 0, (n / max) * 100).toFixed(2)}%`;
-    const linha = (c: (typeof C)[number]) => {
-      const nAb = c.abertos, resto = c.ids.length - nAb, tipos = [[c.agencias, 'agência', 'agências'], [c.empresas, 'anunciante', 'anunciantes'], [c.pessoas, 'pessoa', 'pessoas']].filter(([n]) => n).map(([n, a, b]) => `${n} ${n === 1 ? a : b}`).join(' · ');
-      return `<li class="iv-mv-l"><span class="iv-mv-g">${GER[c.ger] || c.ger + 'ª ramificação'}</span><span class="iv-mv-b" role="img" aria-label="${c.ids.length} pontos alcançados, ${nAb} abertos na reação"><i class="ab" style="width:${pc(nAb)}"></i><i class="al" style="width:${pc(resto)}"></i></span><span class="iv-mv-n"><b class="num">${c.ids.length}</b>${nAb ? ` <span class="note">${nAb === c.ids.length ? (nAb === 1 ? 'aberto' : 'todos abertos') : `${nAb} ${pl(nAb, 'aberto', 'abertos')}`}</span>` : ''}</span><span class="iv-mv-t note">${tipos}${c.extintas ? ` · ${c.extintas} extinta${c.extintas > 1 ? 's' : ''}` : ''}</span></li>`;
-    };
-    const pcF = M.total ? Math.round((M.fora / M.total) * 100) : 0;
-    el.innerHTML = `<header class="iv-mv-h"><h2 class="iv-h" id="ivMvT">Tamanho do multiverso</h2><p class="note">A partir de <b>${esc(nome)}</b>, as ligações do Big Data alcançam <b>${M.alcance}</b> dos ${M.total} pontos do mapa em <b>${C.length}</b> ${pl(C.length, 'ramificação', 'ramificações')}. A reação abre só os mais fortes de cada uma (preto); os demais estão alcançáveis (cinza) e aparecem em "Ampla", na busca e no arquivo baixado.${M.fora ? ` Os outros <b>${M.fora}</b> (${pcF}% do mapa) não têm ligação com ${esc(curto(nome, 30))}: aparecem com "Fora de alcance".` : ''}</p></header>
-      <ol class="iv-mv-lista">${C.map(linha).join('')}${M.fora ? `<li class="iv-mv-l fora"><span class="iv-mv-g">Fora de alcance</span><span class="iv-mv-b iv-mv-pc" role="img" aria-label="${pcF}% do mapa"><i class="fo" style="width:${pcF}%"></i></span><span class="iv-mv-n"><b class="num">${M.fora}</b> <span class="note">${pcF}% do mapa</span></span><span class="iv-mv-t"><button type="button" class="ghost sm" data-fora aria-pressed="${foraOn}">${foraOn ? 'Esconder do multiverso' : 'Mostrar no multiverso'}</button></span></li>` : ''}</ol>
-      <p class="iv-mv-leg note"><span><i class="ab"></i>abertos na reação</span><span><i class="al"></i>alcançáveis daqui</span>${M.fora ? '<span><i class="fo"></i>fora de alcance, em % do mapa inteiro</span>' : ''}</p>`;
-    $('#ivFoN').textContent = String(M.fora);
-  }
-
   /** Pontes: como ligar as ilhas fora de alcance e encurtar o caminho dos abertos que estão longe. */
   function pontes() {
     const el = $('#ivPt'); if (U.nos.size <= 1) { el.innerHTML = ''; return; }
@@ -389,7 +380,7 @@ export function montar(root: HTMLElement): () => void {
     const cartaoIlha = (i: (typeof I)[number]) => `<li class="iv-pon-c"><div class="iv-pon-t"><b class="num" title="Valor da ilha: a nota do ponto mais forte e o tamanho">${i.valor}</b><span><button type="button" class="lnk" data-n="${esc(i.chefe)}"><b>${esc(no(i.chefe)?.nome || '')}</b></button> <span class="note">ilha de ${i.ids.length} · ${tipos(i)}</span></span></div>
       ${i.ids.length > 1 ? `<p class="iv-cam">${i.ids.slice(1, 8).map(chip).join(' ')}${i.ids.length > 8 ? ` <span class="note">e mais ${i.ids.length - 8}</span>` : ''}</p>` : ''}
       <ul class="iv-pon-m">${i.missoes.map(missao).join('')}</ul><div class="iv-acoes"><button type="button" class="ghost sm" data-ligar="${esc(i.chefe)}">Registrar ligação</button></div></li>`;
-    const cartaoAtalho = (a: (typeof A)[number]) => { const n = no(a.id)!; return `<li class="iv-pon-c"><div class="iv-pon-t"><b class="num" title="Força na reação">${a.forca}</b><span><button type="button" class="lnk" data-n="${esc(a.id)}"><b>${esc(n.nome)}</b></button> ${ident(n, GER[a.ger] || a.ger + 'ª ramificação')}</span></div>
+    const cartaoAtalho = (a: (typeof A)[number]) => { const n = no(a.id)!; return `<li class="iv-pon-c"><div class="iv-pon-t"><b class="num" title="Força na reação">${a.forca}</b><span><button type="button" class="lnk" data-n="${esc(a.id)}"><b>${esc(n.nome)}</b></button> ${ident(n, gerRot(a.ger) || a.ger + 'ª ramificação')}</span></div>
       <p class="iv-m">${esc(caminho(R, a.id).map((c) => no(c.id)?.nome || '').join(' → '))}</p><ul class="iv-pon-m">${a.missoes.map(missao).join('')}</ul><div class="iv-acoes"><button type="button" class="ghost sm" data-ligar="${esc(a.id)}">Registrar ligação</button></div></li>`; };
     const lista = ptAba === 'fora' ? I.slice(0, ptLim).map(cartaoIlha) : A.slice(0, ptLim).map(cartaoAtalho), total = ptAba === 'fora' ? I.length : A.length;
     el.innerHTML = `<header class="iv-mv-h"><h2 class="iv-h" id="ivPtT">Pontes</h2><p class="note">Como ligar o que está longe de <b>${esc(nome)}</b>. Os fora de alcance formam <b>${I.length}</b> ${pl(I.length, 'ilha', 'ilhas')}: pontos ligados entre si, sem fio até aqui. Cada ilha traz as pistas que o mapa já tem e as missões que buscam a informação que falta. Ligação só entra com fonte: ache, registre com o link, e a ilha entra na reação.</p></header>
@@ -485,9 +476,11 @@ export function montar(root: HTMLElement): () => void {
     const r = ramos().get(sel), cam = caminho(R, sel);
     const viz = (U.adj.get(sel) || []).slice().sort((a, b) => (no(b.b)?.nota || 0) - (no(a.b)?.nota || 0));
     const chip = (id: string, extra = '') => { const y = no(id); return y ? `<button type="button" class="chip sm" data-n="${esc(id)}">${esc(curto(y.nome, 34))}${extra}</button>` : ''; };
-    el.innerHTML = `<article class="iv-dossie"><header><span class="iv-k">Dossiê · ${esc(TIPO[n.tipo])}${r ? ' · ' + esc(GER[r.ger] || '') : M.foraIds.includes(sel) ? ' · Fora de alcance' : ''}</span><h3>${esc(n.nome)}</h3>${n.extinta ? '<span class="iv-car">Extinta</span>' : ''}<button type="button" class="iv-fechar" data-fechar aria-label="Fechar o dossiê">×</button></header>
+    el.innerHTML = `<article class="iv-dossie"><header><span class="iv-k">Dossiê · ${esc(TIPO[n.tipo])}${r ? ' · ' + esc(gerRot(r.ger) || '') : M.foraIds.includes(sel) ? ' · Fora de alcance' : ''}</span><h3>${esc(n.nome)}</h3>${n.extinta ? '<span class="iv-car">Extinta</span>' : ''}<button type="button" class="iv-fechar" data-fechar aria-label="Fechar o dossiê">×</button></header>
     ${n.tipo !== 'origem' ? `<p class="iv-idd">${ident(n)}${n.nivel ? ` <span class="note">(${esc(ROT[n.nivel] || '')})</span>` : ''}</p>` : ''}
     ${n.tipo !== 'origem' && !n.extinta ? `<div><span class="lab">Possibilidade de negócio</span><div class="iv-forca"><span class="iv-bar" aria-hidden="true"><i style="width:${n.nota}%"></i></span><b class="num">${n.nota}</b></div></div>` : ''}
+    ${n.tipo !== 'origem' && !n.extinta && !ehCliente(n) && !semEmpresa(n) ? (() => { const a = acaoDe(n); return `<div class="iv-pa-d"><span class="lab">Próxima ação</span><p><b>${esc(ROT_ACAO[a.acao])}</b>${a.pronto ? ' <span class="tag ok">pronto</span>' : ''}</p><p class="note">${esc(a.texto)}</p></div>`; })() : ''}
+    ${trilhaDe(n)}
     ${!r && M.foraIds.includes(sel) ? `<p class="note">Sem ligação com ${esc(no(R.semente)?.nome || '')} no Big Data. Abra a reação a partir daqui para ver o que ele alcança.</p>` : ''}
     ${n.fatos.length ? `<ul class="iv-fatos">${n.fatos.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}
     ${cam.length > 1 ? `<div><span class="lab">Caminho</span><p class="iv-cam">${cam.map((c, i) => `${i ? `<span class="iv-seta" aria-hidden="true">→</span><span class="iv-rot" title="${esc(c.rotulo)}">${esc(curto(c.rotulo, 34))}</span>` : ''}${chip(c.id)}`).join(' ')}</p></div>` : ''}
@@ -495,7 +488,16 @@ export function montar(root: HTMLElement): () => void {
     ${viz.length ? `<div><span class="lab">Ligações no Big Data (${viz.length})</span><p class="iv-cam">${viz.slice(0, 10).map((a) => chip(a.b, ` <span class="iv-rot">${esc(curto(a.rotulo, 26))}</span>`)).join(' ')}${viz.length > 10 ? ` <span class="note">e mais ${viz.length - 10}</span>` : ''}</p></div>` : ''}
     ${n.tipo !== 'origem' ? contatoHtml(n) : ''}
     ${n.fontes.length ? `<p class="note"><span class="lab">Fontes</span> ${[...new Set(n.fontes)].slice(0, 5).map((u) => link(u, host(u))).filter(Boolean).join(' · ')}</p>` : ''}
-    <div class="iv-acoes">${n.tipo !== 'origem' && !n.extinta ? `<button type="button" data-mesa="${esc(sel)}">Escrever pela Mesa comercial</button>` : ''}${sel !== R.semente ? `<button type="button" class="${n.tipo !== 'origem' && !n.extinta ? 'ghost' : ''}" data-s="${esc(sel)}">Abrir a reação a partir daqui</button>` : ''}${n.tipo !== 'origem' && !n.extinta ? (n.alvo ? '<a class="tag ok" href="#captacao">Já está no radar da Captação</a>' : `<button type="button" class="ghost" data-alvo="${esc(sel)}">Pôr no radar da Captação</button>`) : ''}${n.tipo !== 'origem' && ligDe !== sel ? `<button type="button" class="ghost" data-ligar="${esc(sel)}">Registrar ligação</button>` : ''}<a class="lnk" href="#bigdata">Ver no Big Data</a></div>${ligDe === sel && n.tipo !== 'origem' ? formLigacao(n) : ''}</article>`;
+    <div class="iv-acoes">${n.tipo !== 'origem' && !n.extinta ? `<button type="button" data-mesa="${esc(sel)}">Escrever pela Mesa comercial</button>` : ''}${sel !== R.semente ? `<button type="button" class="${n.tipo !== 'origem' && !n.extinta ? 'ghost' : ''}" data-s="${esc(sel)}">Abrir a reação a partir daqui</button>` : ''}${n.tipo !== 'origem' && !n.extinta ? (ehCliente(n) ? `<a class="tag ok" href="#captacao">${esc(casaDe(n)!.nome)} já é cliente: expansão na Captação</a>` : semEmpresa(n) ? '<span class="note">Sem empresa registrada: registre onde trabalha para pôr no radar.</span>' : n.alvo ? '<a class="tag ok" href="#captacao">Já está no radar da Captação</a>' : `<button type="button" class="ghost" data-alvo="${esc(sel)}">Pôr no radar da Captação</button>`) : ''}${n.tipo !== 'origem' && ligDe !== sel ? `<button type="button" class="ghost" data-ligar="${esc(sel)}">Registrar ligação</button>` : ''}<a class="lnk" href="#bigdata">Ver no Big Data</a></div>${ligDe === sel && n.tipo !== 'origem' ? formLigacao(n) : ''}</article>`;
+  }
+
+  /** A linhagem da agência (extinta → herdeira), quando o ponto faz parte de uma: a reação segue pela casa que herdou. */
+  function trilhaDe(n: NoU) {
+    if (n.tipo !== 'agencia') return '';
+    const l = ags.filter((o) => o.perfil === 'extinta').map((o) => linhagem(o, ags)).filter((x) => x.length > 1 && x.some((y) => y.nome === n.nome)).sort((a, b) => b.length - a.length)[0];
+    if (!l) return '';
+    const id = (nome: string) => [...U.nos.values()].find((y) => y.nome === nome)?.id || '';
+    return `<div><span class="lab">Linhagem</span><div class="iv-trilha">${l.map((y, i) => `<button type="button" class="iv-et${y.perfil === 'extinta' ? ' ext' : ' viva'}" ${id(y.nome) ? `data-s="${esc(id(y.nome))}"` : 'disabled'}>${esc(y.nome)}${y.perfil === 'extinta' ? '<i>extinta</i>' : i ? '<i>hoje</i>' : ''}</button>`).join('<span class="iv-seta" aria-hidden="true">→</span>')}</div></div>`;
   }
 
   /** Contato publicado do ponto: e-mails com a página de origem, LinkedIn e site. */
@@ -506,36 +508,44 @@ export function montar(root: HTMLElement): () => void {
     return `<div class="iv-cto"><span class="lab">Contato</span>${lis ? `<ul class="iv-cto-l">${lis}</ul>` : `<p class="note">Sem e-mail publicado${n.tipo === 'pessoa' ? ' (nem da empresa)' : ''}. ${li ? 'O caminho é o LinkedIn.' : 'Registre uma ligação ou busque o contato.'}</p>`}${extra ? `<p class="iv-cto-x">${extra}</p>` : ''}</div>`;
   }
 
+  /** O funil do radar: das possibilidades às prontas para abordar. Cada degrau filtra a lista. */
+  function funil(L: ReturnType<typeof leads>) {
+    const A = L.map((x) => acaoDe(x.no)), t = Math.max(1, L.length);
+    const degraus: [string, string, number][] = [['', 'Possibilidades', L.length], ['caminho', 'Com caminho de contato', A.filter((a) => a.caminho).length], ['sinal', 'Com sinal recente', A.filter((a) => a.sinal).length], ['pronto', 'Prontos: caminho e sinal', A.filter((a) => a.pronto).length]];
+    $('#ivFu').innerHTML = degraus.map(([v, rot, n]) => `<button type="button" class="iv-fu-l" data-lf="${v}" aria-pressed="${lf === v}"><span class="iv-fu-r">${rot}</span><span class="iv-fu-b" aria-hidden="true"><i style="width:${Math.max(n ? 0.8 : 0, (100 * n) / t).toFixed(1)}%"></i></span><b class="num">${n}</b><span class="note">${v ? `${Math.round((100 * n) / t)}%` : ''}</span></button>`).join('');
+  }
+
   function radar(L: ReturnType<typeof leads>) {
-    const diretas = new Set((U.adj.get(ORIGEM) || []).map((a) => a.b)), semPonte = (x: (typeof L)[number]) => !diretas.has(x.id) && !x.no.fatos.some((f) => /ponte/i.test(f));
+    funil(L);
+    const ac = new Map<string, ProximaAcao>();
+    const aDe = (n: NoU) => { let a = ac.get(n.id); if (!a) { a = acaoDe(n); ac.set(n.id, a); } return a; };
     if (lf === 'novo') { const rm = ramos(); L = [...novos].map((id) => ({ id, no: no(id)!, forca: rm.get(id)?.forca ?? no(id)?.nota ?? 0, pais: [], ger: rm.get(id)?.ger ?? 0 })).filter((x) => x.no && !x.no.extinta && x.no.tipo !== 'origem').sort((a, b) => b.forca - a.forca); }
-    else L = L.filter((x) => !lf || (lf === 'pessoa' ? x.no.tipo === 'pessoa' : lf === 'org' ? x.no.tipo !== 'pessoa' : semPonte(x)));
-    L = filtrarFacetas(L, fcR, CR);
-    $('#ivLE').innerHTML = etiquetasFiltro(fcR, { tipo: 'Tipo', gat: 'Gatilho', ger: 'Ramificação' });
-    const resto = L.length - lim;
-    $('#ivLM').innerHTML = resto > 0 ? `<button type="button" class="ghost" data-rmais>Mostrar mais ${Math.min(10, resto)} (${resto} restantes)</button>` : '';
+    else if (lf) L = L.filter((x) => { const a = aDe(x.no); return lf === 'contrata' ? x.no.nivel === 'contrata' : lf === 'caminho' ? a.caminho : lf === 'sinal' ? a.sinal : lf === 'pronto' ? a.pronto : a.acao === lf; });
+    $('#ivLE').innerHTML = ROT_LF[lf] ? `Filtro: ${ROT_LF[lf]} · ${L.length} · <button type="button" class="lnk" data-lf="">tirar o filtro</button>` : '';
+    const resto = L.length - lim, max = Math.max(1, ...L.map((x) => x.forca));
+    // o que a reação abriu e o radar deixa de fora: clientes atuais (expansão) e contatos sem empresa registrada
+    const abertos = R.geracoes.slice(1).flat().map((r) => no(r.id)).filter((y): y is NoU => !!y && !y.extinta);
+    const cli = abertos.filter((y) => y.cliente || y.naConta), sem = abertos.filter(semEmpresa);
+    const chips = (l: NoU[]) => l.slice(0, 6).map((y) => `<button type="button" class="chip sm" data-n="${esc(y.id)}">${esc(curto(y.nome, 30))}</button>`).join(' ') + (l.length > 6 ? ` <span class="note">e mais ${l.length - 6}</span>` : '');
+    const fora = lf ? '' : [
+      cli.length ? `<p class="note">${cli.length} ${pl(cli.length, 'ponto de cliente atual fica', 'pontos de clientes atuais ficam')} fora do radar: são expansão, não prospecção (veja "Onde crescer" na ficha da Captação). ${chips(cli)}</p>` : '',
+      sem.length ? `<p class="note">${sem.length} ${pl(sem.length, 'contato da equipe sem empresa registrada fica', 'contatos da equipe sem empresa registrada ficam')} fora do radar: abra no mapa e registre onde trabalha. ${chips(sem)}</p>` : '',
+    ].join('');
+    $('#ivLM').innerHTML = (resto > 0 ? `<button type="button" class="ghost" data-rmais>Mostrar mais ${Math.min(10, resto)} (${resto} restantes)</button>` : '') + fora;
     $('#ivL').innerHTML = L.length ? L.slice(0, lim).map((x) => {
-      const cam = caminho(R, x.id).map((c) => no(c.id)?.nome || '').join(' → ');
-      return `<li class="iv-ld${x.id === sel ? ' on' : ''}"><span class="iv-ldn num">${x.forca}</span><span class="iv-ldc"><button type="button" class="lnk" data-n="${esc(x.id)}"><b>${esc(x.no.nome)}</b></button>${novo(x.id) ? ' <span class="iv-novo">novo</span>' : ''} ${ident(x.no)}<span class="iv-m">${esc(curto(cam, 140))}</span>${x.no.fatos.length ? `<span class="iv-fatos-l">${x.no.fatos.slice(0, 3).map((f) => `<span>${esc(f)}</span>`).join('')}</span>` : ''}</span><span class="iv-lda">${x.no.alvo ? '<span class="tag ok">no radar</span>' : `<button type="button" class="ghost sm" data-alvo="${esc(x.id)}">Pôr no radar</button>`}<button type="button" class="ghost sm" data-s="${esc(x.id)}">Partir daqui</button></span></li>`;
-    }).join('') : `<li class="note">${lf === 'novo' ? 'Nada novo neste dia.' : 'Nenhuma possibilidade a partir deste ponto ainda.'}</li>`;
+      const cam = caminho(R, x.id).map((c) => no(c.id)?.nome || '').join(' → '), cli = ehCliente(x.no), a = cli || semEmpresa(x.no) ? null : aDe(x.no), rk = topo.get(x.id);
+      // a ação já diz "pedir apresentação": o fato da ponte não se repete nas etiquetas
+      const fts = a?.acao === 'apresentar' ? x.no.fatos.filter((f) => !/ponte com a PRODUCERIA/i.test(f)) : x.no.fatos;
+      const prim = !a ? '' : a.acao === 'achar' ? `<button type="button" class="ghost sm" data-n="${esc(x.id)}">Ver o que falta</button>` : `<button type="button" class="sm" data-mesa="${esc(x.id)}">${a.acao === 'apresentar' ? 'Pedir apresentação' : 'Escrever'} pela Mesa</button>`;
+      return `<li class="iv-ld${x.id === sel ? ' on' : ''}${a?.pronto ? ' pronto' : ''}"><span class="iv-ldn"><b class="num">${x.forca}</b><span class="iv-ldb" aria-hidden="true"><i style="width:${Math.round((100 * x.forca) / max)}%"></i></span></span><span class="iv-ldc"><span>${rk ? `<span class="iv-rk" title="${rk}º mais forte do radar, com o mesmo número no multiverso">${rk}</span> ` : ''}<button type="button" class="lnk" data-n="${esc(x.id)}"><b>${esc(x.no.nome)}</b></button>${novo(x.id) ? ' <span class="iv-novo">novo</span>' : ''}</span> ${ident(x.no)}${a ? `<span class="iv-pa a-${a.acao}"><b>${esc(ROT_ACAO[a.acao])}</b>${a.pronto ? '<span class="tag ok">pronto</span>' : ''}<span>${esc(a.texto)}</span></span>` : ''}<span class="iv-m">${esc(curto(cam, 140))}</span>${fts.length ? `<span class="iv-fatos-l">${fts.slice(0, 3).map((f) => `<span>${esc(f)}</span>`).join('')}</span>` : ''}</span><span class="iv-lda">${prim}${cli ? '<span class="tag">cliente</span>' : x.no.alvo ? '<span class="tag ok">no radar</span>' : `<button type="button" class="ghost sm" data-alvo="${esc(x.id)}">Pôr no radar</button>`}</span></li>`;
+    }).join('') : `<li class="note">${lf === 'novo' ? 'Nada novo neste dia.' : lf ? 'Nenhuma possibilidade com este filtro nesta reação.' : 'Nenhuma possibilidade a partir deste ponto ainda.'}</li>`;
   }
 
-  function graficos(L: ReturnType<typeof leads>, total: number) {
-    const base = filtrarFacetas(L, fcR, CR, 'ger');
-    $('#ivG').innerHTML = painel([
-      barras('Mais fortes da reação', L.slice(0, 8).map((x) => ({ rotulo: x.no.nome, valor: x.forca, dado: x.id })), { attr: 'n', nota: 'clique para acender o caminho' }),
-      barras('Possibilidades por ramificação', R.geracoes.slice(1).map((_, i) => ({ rotulo: GER[i + 1], valor: base.filter((x) => x.ger === i + 1).length, dado: 'ger|' + GER[i + 1], ativo: fcR.ger === GER[i + 1] })).filter((b) => b.valor), { attr: 'fc', nota: fcR.ger ? 'clique de novo para tirar o filtro' : `${total - 1} pontos abertos · clique para filtrar o radar` }),
-      barrasFaceta('Por tipo', 'tipo', L, fcR, CR, { nota: fcR.tipo ? 'clique de novo para tirar o filtro' : 'clique para filtrar o radar' }),
-      barrasFaceta('Gatilhos', 'gat', L, fcR, CR, { nota: fcR.gat ? 'clique de novo para tirar o filtro' : 'por que cada ponto entrou no radar · clique para filtrar' }),
-    ], 'Gráficos da reação');
-  }
-
-  function extintas() {
-    const ext = ags.filter((o) => o.perfil === 'extinta');
-    $('#ivLn').innerHTML = ext.length ? `<ol class="iv-ln">${ext.map((o) => { const l = linhagem(o, ags); return `<li><div class="iv-trilha">${l.map((y, i) => { const id = [...U.nos.values()].find((n) => n.nome === y.nome)?.id || ''; return `<button type="button" class="iv-et${y.perfil === 'extinta' ? ' ext' : ' viva'}" ${id ? `data-s="${esc(id)}"` : 'disabled'}>${esc(y.nome)}${y.perfil === 'extinta' ? '<i>extinta</i>' : i ? '<i>hoje</i>' : ''}</button>`; }).join('<span class="iv-seta" aria-hidden="true">→</span>')}</div></li>`; }).join('')}</ol>` : '<p class="note">Nenhuma agência marcada como extinta no Big Data.</p>';
-  }
-
-  const reabrir = () => { lim = 10; R = reacao(U, rastroIds[rastroIds.length - 1], LIMITES.map((l) => Math.round(l * (ab === 2 ? 1.8 : ab === 3 ? 1000 : 1)))); G = ordenarReacao(R); M = multiverso(U, R.semente, R); if (sel && !ramos().has(sel)) sel = ''; render(); };
+  const reabrir = () => {
+    lim = 10; const s0 = rastroIds[rastroIds.length - 1];
+    // "Tudo": uma ramificação para cada volta do multiverso, sem corte; Essencial e Ampla cortam nas 4 primeiras
+    const lims = ab === 3 ? Array<number>(Math.max(1, multiverso(U, s0).camadas.length - 1)).fill(1e6) : LIMITES.map((l) => Math.round(l * (ab === 2 ? 1.8 : 1)));
+    R = reacao(U, s0, lims); G = ordenarReacao(R); M = multiverso(U, R.semente, R); if (sel && !ramos().has(sel)) sel = ''; render(); };
   const recalcular = () => {
     const G = montarGrafo({ mercado, movimentos: movs, empresas: emp, agencias: ags, pessoas: pes.filter((p) => p.nome && p.organizacao) as PessoaMapa[] });
     U = montarUniverso({ empresas: G.empresas, agencias: G.agencias, pessoas: pes, orgsInv: [...ags, ...emp], alvos, ligacoes: ligs });
@@ -561,17 +571,30 @@ export function montar(root: HTMLElement): () => void {
     if (sel && visao === 'multiverso') enquadrar();
     desenhar(); ficha(); radar(leads(U, R)); const n = no(sel); $('#ivLive').textContent = n ? `${n.nome} selecionado` : 'Seleção desfeita'; };
 
+  /** Troca o filtro do radar e marca os botões, o funil e os indicadores. */
+  function filtroRadar(v: string) {
+    lf = v; lim = 10;
+    $('#ivLF').querySelectorAll<HTMLElement>('[data-lf]').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.lf || '') === lf)));
+    render();
+  }
+
   async function porNoRadar(id: string, btn: HTMLButtonElement) {
     const n = no(id); if (!n) return;
-    const org = n.tipo === 'pessoa' ? [...(U.adj.get(id) || [])].map((a) => no(a.b)).find((y) => y && (y.tipo === 'empresa' || y.tipo === 'agencia')) : n;
+    if (semEmpresa(n)) { $('#ivLive').textContent = `${n.nome} não tem empresa registrada: registre onde trabalha antes de pôr no radar.`; return; }
+    const org = casaDe(n) || (n.tipo === 'pessoa' ? [...(U.adj.get(id) || [])].map((a) => no(a.b)).find((y) => y && (y.tipo === 'empresa' || y.tipo === 'agencia')) : undefined);
     const nome = org?.nome || n.org || n.nome;
+    if (org?.cliente) { $('#ivLive').textContent = `${nome} já é cliente: a expansão fica na ficha da Captação, em "Onde crescer".`; return; }
+    const ja = alvos.find((a) => a.id === 'al-' + slug(nome) || mesmaEmpresa(a.nome, nome));
+    if (ja) { $('#ivLive').textContent = `${nome} já está no radar da Captação (${ja.status || 'Mapeado'}).`; return; }
     const cam = caminho(R, id).map((c) => no(c.id)?.nome || '').join(' → ');
     const pessoas = (U.adj.get(org?.id || '') || []).map((a) => no(a.b)).filter((y): y is NoU => !!y && y.tipo === 'pessoa');
-    const doc: Alvo = { id: 'al-' + slug(nome), nome, perfil: org?.tipo === 'agencia' ? (/independente/i.test(ags.find((a) => a.nome === org.nome)?.perfil || '') ? 'independente' : 'rede') : 'inhouse',
+    const perfilOrg = org?.tipo === 'agencia' ? ags.find((a) => a.nome === org.nome)?.perfil : '';
+    // o "por que agora" só leva sinal real (conta nova, troca de agência, notícia recente); o caminho da reação vai para as notas
+    const doc: Alvo = { id: 'al-' + slug(nome), nome, perfil: org?.tipo === 'empresa' ? 'inhouse' : /independente/i.test(perfilOrg || '') ? 'independente' : undefined,
       contato: (n.tipo === 'pessoa' ? [n, ...pessoas.filter((p) => p.id !== id)] : pessoas).slice(0, 4).map((p) => `${p.nome} (${p.sub})`).join('; '),
-      gatilho: `Reação em cadeia: ${cam}. ${n.fatos.slice(0, 2).join('; ')}`, fonte: n.fontes[0] || org?.fontes[0] || '', status: 'Mapeado',
-      proximoPasso: n.tipo === 'pessoa' ? `Abordar ${n.nome} pelo caminho mapeado` : 'Achar quem contrata produção e fazer o primeiro contato', prazo: new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10), notas: '', origem: 'Investigação · reação em cadeia', criadoEm: new Date().toISOString() } as Alvo;
-    if (alvos.some((a) => a.id === doc.id)) { $('#ivLive').textContent = `${nome} já está no radar da Captação.`; return; }
+      gatilho: org?.sinal || (n.tipo !== 'pessoa' ? n.sinal : '') || '', fonte: n.fontes[0] || org?.fontes[0] || '', status: 'Mapeado',
+      proximoPasso: n.tipo === 'pessoa' ? `Abordar ${n.nome} pelo caminho mapeado` : 'Achar quem contrata produção e fazer o primeiro contato', prazo: addDias(hojeISO(), 7),
+      notas: `Caminho na reação em cadeia: ${cam}.${n.fatos.length ? ` ${n.fatos.slice(0, 3).join('; ')}.` : ''}`, origem: 'Investigação · reação em cadeia', criadoEm: new Date().toISOString() } as Alvo;
     btn.disabled = true; btn.textContent = 'Criando…';
     if (!colAlvos) { alvos = [...alvos, doc]; agendar(); $('#ivLive').textContent = `${nome} entrou no radar (só nesta sessão).`; return; }
     try { await colAlvos.doc(doc.id).set(doc); $('#ivLive').textContent = `${nome} entrou no radar da Captação, coluna Mapeado.`; }
@@ -591,21 +614,18 @@ export function montar(root: HTMLElement): () => void {
     const vb = el.closest<HTMLElement>('[data-visao]'); if (vb) { visao = vb.dataset.visao === 'colunas' ? 'colunas' : 'multiverso'; try { localStorage.setItem(MODO, visao); } catch { /* sem armazenamento */ } aplicarVisao(); render(); return; }
     const zb = el.closest<HTMLElement>('[data-zoom]'); if (zb) { const f = Number(zb.dataset.zoom); if (f) zoom(f, mvW / 2, mvH / 2, true); else { vk = 1; vx = 0; vy = 0; mover(true); clearTimeout(tRot); tRot = window.setTimeout(rotulos, 380); } return; }
     if (arrastou) { arrastou = false; return; }
-    if (el.closest('#ivG [data-fc], #ivLE [data-fcx]') && cliqueFaceta(el, fcR)) { lim = 10; render(); if (el.closest('#ivG')) $('#ivLT').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     const d = el.closest<HTMLElement>('[data-dia]'); if (d) { const v = d.dataset.dia || ''; foco = foco === v ? '' : v; if (lf === 'novo') lim = 10; render(); $('#ivLive').textContent = foco ? `Dia em foco: ${dt(foco)}` : 'De volta ao mais recente'; return; }
     const j = el.closest<HTMLElement>('[data-jan]'); if (j) { janela = Number(j.dataset.jan) || 30; hoje(); return; }
-    if (el.closest('[data-novos]')) { lf = 'novo'; lim = 10; $('#ivLF').querySelectorAll<HTMLElement>('[data-lf]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lf === 'novo'))); radar(leads(U, R)); $('#ivLT').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+    if (el.closest('[data-novos]')) { filtroRadar('novo'); $('#ivLT').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     if (el.closest('[data-vistos]')) { novos.forEach((id) => visto.add(id)); guardar(); render(); $('#ivLive').textContent = 'Tudo marcado como visto'; return; }
     const s = el.closest<HTMLElement>('[data-s]'); if (s) { ev.preventDefault(); $<HTMLInputElement>('#ivQ').value = ''; $('#ivS').innerHTML = ''; partir(s.dataset.s || ''); return; }
     if (el.closest('[data-fechar]')) { const v = sel; escolher(sel); root.querySelector<HTMLElement>(`.iv-quadro [data-n="${CSS.escape(v)}"]`)?.focus(); return; }
     if (el.closest('[data-rmais]')) { lim += 10; radar(leads(U, R)); return; }
     const kk = el.closest<HTMLElement>('[data-kpi]'); if (kk) {
-      const k = kk.dataset.kpi;
-      if (k === 'mv') { irPara($('#ivMv')); return; }
-      if (k === 'hoje') { const h = $('#ivH'); irPara(h.hidden ? $('#ivMv') : h); return; }
-      lf = k === 'pessoa' && lf !== 'pessoa' ? 'pessoa' : ''; lim = 10; $('#ivLF').querySelectorAll<HTMLElement>('[data-lf]').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.lf || '') === lf))); radar(leads(U, R)); render(); irPara($('#ivLT').parentElement); return;
+      const k = kk.dataset.kpi || '';
+      filtroRadar(k === 'radar' || lf === k ? '' : k); irPara($('#ivLT').parentElement); return;
     }
-    const f = el.closest<HTMLElement>('[data-lf]'); if (f) { lf = f.dataset.lf || ''; lim = 10; $('#ivLF').querySelectorAll<HTMLElement>('[data-lf]').forEach((b) => b.setAttribute('aria-pressed', String(b === f))); radar(leads(U, R)); return; }
+    const f = el.closest<HTMLElement>('[data-lf]'); if (f) { filtroRadar(f.dataset.lf || ''); if (f.closest('#ivLE')) $('#ivLT').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     const k = el.closest<HTMLElement>('[data-ab]'); if (k) { ab = Number(k.dataset.ab) || 1; marcarAb(); vk = 1; vx = 0; vy = 0; reabrir(); return; }
     if (el.closest('[data-pg]')) { pgOn = !pgOn; try { localStorage.setItem(PG, pgOn ? '1' : '0'); } catch { /* sem armazenamento */ } filtrar(); rotulos(); $('#ivLive').textContent = pgOn ? 'Contratam produção gráfica: só eles no mapa' : 'Contratam produção gráfica: todos de volta ao mapa'; return; }
     const tb = el.closest<HTMLElement>('[data-tf]'); if (tb) { const t = tb.dataset.tf || ''; if (!tf.delete(t)) tf.add(t); guardarTipos(); filtrar(); rotulos(); $('#ivLive').textContent = `${tb.textContent?.trim()}: ${tf.has(t) ? 'escondidos' : 'no mapa'}`; return; }
@@ -614,7 +634,7 @@ export function montar(root: HTMLElement): () => void {
     ev.preventDefault(); const id = b.dataset.n || '';
     if (!ramos().has(id) && !(b.closest('#ivRd') && foraSet().has(id)) && !b.closest('#ivPt, #ivFi')) { partir(id); return; }
     if (b.closest('#ivPt')) { if (sel !== id) escolher(id); $('#ivMesa').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; } // ponto fora da reação: abre a partir dele (no multiverso, o fora de alcance abre o dossiê)
-    escolher(id); if (b.closest('#ivFi, #ivL, #ivG')) root.querySelector<HTMLElement>(`.iv-quadro [data-n="${CSS.escape(sel)}"]`)?.focus();
+    escolher(id); if (b.closest('#ivFi, #ivL')) root.querySelector<HTMLElement>(`.iv-quadro [data-n="${CSS.escape(sel)}"]`)?.focus();
   });
   const tecla = (ev: KeyboardEvent) => { if (ev.key === 'Escape' && sel && !(ev.target as HTMLElement).closest?.('#ivQ')) { const v = sel; escolher(sel); root.querySelector<HTMLElement>(`.iv-quadro [data-n="${CSS.escape(v)}"]`)?.focus(); } };
   document.addEventListener('keydown', tecla);
