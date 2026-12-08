@@ -28,7 +28,12 @@ export interface Caso { equipe: PessoaInv[]; orgs: NoOrg[]; contatos: PessoaInv[
 
 const norm = (s: unknown) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 /** Nome da organização sem o "(ex-...)" e sem barras, para comparar com o que a pessoa diz. */
-const base = (s: unknown) => String(s ?? '').replace(/\(.*?\)/g, ' ').replace(/\\+/g, ' ').trim();
+const memoBase = new Map<string, string>();
+const base = (s: unknown) => {
+  const t = String(s ?? ''); let r = memoBase.get(t);
+  if (r === undefined) { r = t.replace(/\(.*?\)/g, ' ').replace(/\\+/g, ' ').trim(); if (memoBase.size > 20000) memoBase.clear(); memoBase.set(t, r); }
+  return r;
+};
 export const ehEquipe = (p: PessoaInv) => /produceria/i.test(String(p.organizacao || ''));
 const PONTE = /ponte produceria/;
 
@@ -122,7 +127,15 @@ export interface NoU {
   chegou?: string;
   /** Por que o ponto contrata produção gráfica hoje (filtro do multiverso); vazio quando não contrata. */
   compraGrafica?: string;
+  /** A casa já é cliente (alvo na etapa Cliente): expansão da conta, não prospecção. */
+  cliente?: boolean;
+  /** A pessoa trabalha num cliente atual: contato de expansão, fora do radar de prospecção. */
+  naConta?: boolean;
+  /** O sinal recente (conta nova, troca de agência ou notícia dos últimos 120 dias): o "por que agora" real do ponto. */
+  sinal?: string;
 }
+/** Pessoa sem empresa registrada (em geral, contato pessoal da equipe): não dá para abordar uma conta por ela. */
+export const semEmpresa = (n: NoU) => n.tipo === 'pessoa' && !n.org;
 /** Cargo ou área de quem contrata produção gráfica hoje: produtor gráfico, trade, PDV, visual merchandising, compras de material (texto já normalizado). */
 export const COMPRA_GRAFICA = /produ\w* grafic|producao grafica|comprador\w* (tecnico|grafic)|compras? (de )?(materia|comunica|marketing|grafic)|print (production|buyer)|art buyer|trade marketing|\btrade\b|\bpdv\b|mpdv|ponto de venda|visual merchand|merchandising|comunicacao visual|marketing de varejo|retail marketing|\bbtl\b/;
 /** Quem faz a peça (não quem contrata): designer, arte-final, retoque, ilustração, foto. */
@@ -142,7 +155,7 @@ const antes = (hoje: string, dias: number) => new Date(Date.parse(hoje) - dias *
 const dm = (d?: string) => (d && /^\d{4}-\d{2}-\d{2}/.test(d) ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : d && /^\d{4}-\d{2}$/.test(d) ? `${d.slice(5, 7)}/${d.slice(0, 4)}` : d || '');
 
 export function montarUniverso(d: {
-  empresas: OrgGrafo[]; agencias: OrgGrafo[]; pessoas: PessoaInv[]; orgsInv: OrgInv[]; alvos?: { nome: string }[]; hoje?: string; ligacoes?: LigacaoInv[];
+  empresas: OrgGrafo[]; agencias: OrgGrafo[]; pessoas: PessoaInv[]; orgsInv: OrgInv[]; alvos?: { nome: string; status?: string }[]; hoje?: string; ligacoes?: LigacaoInv[];
 }): Universo {
   const hoje = d.hoje || new Date().toISOString().slice(0, 10), d120 = antes(hoje, 120);
   const nos = new Map<string, NoU>(), adj = new Map<string, Aresta[]>();
@@ -153,14 +166,22 @@ export function montarUniverso(d: {
     adj.get(a)!.push({ a, b, rotulo, data, fonte }); adj.get(b)!.push({ a: b, b: a, rotulo, data, fonte });
   };
   const ehAlvo = (nome: string) => (d.alvos || []).some((x) => mesmaEmpresa(x.nome, nome));
-  const inv = (nome: string) => d.orgsInv.find((o) => chave(base(o.nome)) === chave(base(nome))) || d.orgsInv.find((o) => mesmaEmpresa(base(o.nome), base(nome)));
+  const clientes = (d.alvos || []).filter((x) => x.status === 'Cliente');
+  const ehCliente = (nome: string) => clientes.some((x) => mesmaEmpresa(x.nome, nome));
+  // as buscas por nome se repetem para cada pessoa e cada casa: guardadas, o mapa monta em fração do tempo
+  const memoInv = new Map<string, OrgInv | undefined>();
+  const inv = (nome: string) => {
+    const k = chave(base(nome)); if (memoInv.has(k)) return memoInv.get(k);
+    const r = d.orgsInv.find((o) => chave(base(o.nome)) === k) || d.orgsInv.find((o) => mesmaEmpresa(base(o.nome), base(nome)));
+    memoInv.set(k, r); return r;
+  };
   const idOrg = (nome: string) => 'o:' + chave(base(nome));
   add({ id: ORIGEM, tipo: 'origem', nome: 'PRODUCERIA', sub: 'ponto zero', nota: 0, fatos: [], fontes: [] });
   // organizações: agências primeiro (quem aparece nas duas listas fica como agência)
   for (const [lista, tipo] of [[d.agencias, 'agencia'], [d.empresas, 'empresa']] as const) for (const o of lista) {
     if (!chave(o.nome) || /produceria/i.test(o.nome)) continue;
     const x = inv(o.nome), id = idOrg(o.nome); if (nos.has(id)) continue;
-    add({ id, tipo, nome: o.nome, sub: [tipo === 'agencia' ? 'Agência' : (o.setor || 'Anunciante'), o.grupo].filter(Boolean).join(' · '), nota: 0, fatos: [], extinta: x?.perfil === 'extinta' || o.perfil === 'extinta', fontes: [...(o.fontes || []), ...(x?.fontes || [])].filter(Boolean), alvo: ehAlvo(o.nome) });
+    add({ id, tipo, nome: o.nome, sub: [tipo === 'agencia' ? 'Agência' : (o.setor || 'Anunciante'), o.grupo].filter(Boolean).join(' · '), nota: 0, fatos: [], extinta: x?.perfil === 'extinta' || o.perfil === 'extinta', fontes: [...(o.fontes || []), ...(x?.fontes || [])].filter(Boolean), alvo: ehAlvo(o.nome), ...(ehCliente(o.nome) ? { cliente: true } : {}) });
   }
   // contas e movimentações
   for (const o of d.agencias) for (const l of o.ligacoes) ligar(idOrg(l.agencia), idOrg(l.empresa), l.disciplina || (l.tipo && l.tipo !== 'atende' ? l.tipo : 'atende a conta'), l.data, l.fonte);
@@ -170,21 +191,31 @@ export function montarUniverso(d: {
   // pessoas (a equipe fica dentro do ponto zero)
   const equipe = d.pessoas.filter(ehEquipe), outros = d.pessoas.filter((p) => !ehEquipe(p) && p.nome);
   const orgs = [...nos.values()].filter((n) => n.tipo === 'agencia' || n.tipo === 'empresa');
-  const achaOrg = (nome?: string) => { const b = base(nome); if (!chave(b)) return undefined; return nos.get(idOrg(b)) || orgs.find((n) => mesmaEmpresa(base(n.nome), b)); };
+  const memoOrg = new Map<string, NoU | undefined>();
+  const achaOrg = (nome?: string) => {
+    const b = base(nome), k = chave(b); if (!k) return undefined;
+    const exato = nos.get('o:' + k); if (exato) return exato;
+    if (memoOrg.has(k)) return memoOrg.get(k);
+    const r = orgs.find((n) => mesmaEmpresa(base(n.nome), b)); memoOrg.set(k, r); return r;
+  };
   for (const p of outros) {
     const nivel = nivelContato(p), o = achaOrg(p.organizacao);
-    add({ id: 'p:' + p.id, tipo: 'pessoa', nome: p.nome, sub: p.cargo || '', nota: 0, fatos: [], nivel, org: o?.nome || p.organizacao, fontes: [p.linkedin, p.fonte].filter(Boolean) as string[], chegou: dia(p.atualizadoEm) || undefined });
+    add({ id: 'p:' + p.id, tipo: 'pessoa', nome: p.nome, sub: p.cargo || '', nota: 0, fatos: [], nivel, org: o?.nome || p.organizacao, fontes: [p.linkedin, p.fonte].filter(Boolean) as string[], chegou: dia(p.atualizadoEm) || undefined, ...(o?.alvo ? { alvo: true } : {}) });
     if (o) ligar('p:' + p.id, o.id, p.cargo || 'trabalha em', p.data, p.fonte);
-    else if (chave(base(p.organizacao))) { const id = idOrg(p.organizacao!); add({ id, tipo: 'empresa', nome: base(p.organizacao), sub: 'Organização', nota: 0, fatos: [], fontes: [], alvo: ehAlvo(p.organizacao!) }); orgs.push(nos.get(id)!); ligar('p:' + p.id, id, p.cargo || 'trabalha em', p.data, p.fonte); }
+    else if (chave(base(p.organizacao))) { const id = idOrg(p.organizacao!); add({ id, tipo: 'empresa', nome: base(p.organizacao), sub: 'Organização', nota: 0, fatos: [], fontes: [], alvo: ehAlvo(p.organizacao!) }); orgs.push(nos.get(id)!); memoOrg.clear(); ligar('p:' + p.id, id, p.cargo || 'trabalha em', p.data, p.fonte); }
   }
   // por onde a pessoa passou (trajetória) e pontes da PRODUCERIA
-  const reNome = (n: string) => new RegExp(`(^|[^a-z])${norm(base(n)).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z]|$)`);
+  // o nome de cada casa, normalizado e com o padrão de palavra inteira, preparado uma vez só
+  const nomeOrg = new Map<string, { n: string; re: RegExp }>();
+  const doNome = (o: NoU) => { let x = nomeOrg.get(o.id); if (!x) { const n = norm(base(o.nome)); x = { n, re: new RegExp(`(^|[^a-z])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z]|$)`) }; nomeOrg.set(o.id, x); } return x; };
+  /** O texto (já normalizado) cita a casa pelo nome inteiro, com pelo menos `min` letras. */
+  const cita = (o: NoU, t: string, min: number) => { const x = doNome(o); return x.n.length >= min && t.includes(x.n) && x.re.test(t); };
   // a conta que a pessoa atende, quando o cargo diz (ex.: "Gerente de Projetos - Natura & Avon")
   for (const p of outros) if (p.cargo) {
     const t = norm(p.cargo.replace(/&/g, ' e ')), dono = achaOrg(p.organizacao)?.id;
-    for (const o of orgs) if (o.id !== dono && norm(base(o.nome)).length >= 5 && reNome(o.nome).test(t)) ligar('p:' + p.id, o.id, 'atende a conta');
+    for (const o of orgs) if (o.id !== dono && cita(o, t, 5)) ligar('p:' + p.id, o.id, 'atende a conta');
   }
-  for (const p of outros) if (p.trajetoria) { const t = norm(p.trajetoria); for (const o of orgs) if (norm(base(o.nome)).length >= 3 && reNome(o.nome).test(t)) ligar('p:' + p.id, o.id, 'passou por'); }
+  for (const p of outros) if (p.trajetoria) { const t = norm(p.trajetoria); for (const o of orgs) if (cita(o, t, 3)) ligar('p:' + p.id, o.id, 'passou por'); }
   // a campanha que a pessoa fez liga a pessoa (e a casa dela) à marca
   for (const p of outros) if (p.campanha) {
     const marca = achaOrg(String(p.campanha).split('·')[0]), dono = achaOrg(p.organizacao);
@@ -206,7 +237,7 @@ export function montarUniverso(d: {
   const primeiro = (ids: string[]) => ids.map((i) => equipe.find((m) => m.id === i)?.nome.split(' ')[0]).filter(Boolean).join(', ');
   for (const o of orgs) {
     const x = inv(o.nome), ids = new Set(citados(x?.nota, equipe));
-    for (const m of equipe) if (m.trajetoria && norm(base(o.nome)).length >= 3 && reNome(o.nome).test(norm(m.trajetoria))) ids.add(m.id);
+    for (const m of equipe) if (m.trajetoria && cita(o, norm(m.trajetoria), 3)) ids.add(m.id);
     if (ids.size) ligar(ORIGEM, o.id, 'ponte: ' + primeiro([...ids]));
   }
   // a ponte de um contato abre a casa onde ele trabalha (a pessoa vem na ramificação seguinte, com a casa)
@@ -246,17 +277,19 @@ export function montarUniverso(d: {
       if (pontePessoa.has(n.id)) { s += 20; F.push('Tem ponte com a PRODUCERIA'); }
       const org = viz.find((a) => a.rotulo !== 'passou por' && nos.get(a.b)?.tipo !== 'pessoa' && a.b !== ORIGEM);
       const on = org && nos.get(org.b); if (on?.extinta) { s -= 25; F.push('Organização extinta: procurar onde está hoje'); }
+      if (on?.cliente) { n.naConta = true; F.push(`Trabalha num cliente atual (${on.nome}): expansão da conta`); }
     } else if (n.extinta) {
       s = 0; const h = viz.find((a) => a.rotulo === 'virou' && !nos.get(a.b)?.extinta); F.push(h ? `Extinta: virou ${nos.get(h.b)!.nome}` : 'Extinta');
     } else {
+      if (n.cliente) F.push('Cliente atual: expansão da conta, não prospecção');
       const o = porNome.get(n.id);
       const rec = viz.filter((a) => (a.data || '') >= d120 && nos.get(a.b)?.tipo !== 'pessoa').sort((x, y) => (y.data || '').localeCompare(x.data || ''));
-      if (rec.length) { s += 25; n.recente = rec[0].data; F.push(n.tipo === 'agencia' ? `Conta nova: ${nos.get(rec[0].b)!.nome} (${dm(rec[0].data)})` : `Mudou de agência: ${nos.get(rec[0].b)!.nome} (${dm(rec[0].data)})`); }
+      if (rec.length) { s += 25; n.recente = rec[0].data; n.sinal = n.tipo === 'agencia' ? `Conta nova: ${nos.get(rec[0].b)!.nome} (${dm(rec[0].data)})` : `Mudou de agência: ${nos.get(rec[0].b)!.nome} (${dm(rec[0].data)})`; F.push(n.tipo === 'agencia' ? `Conta nova: ${nos.get(rec[0].b)!.nome} (${dm(rec[0].data)})` : `Mudou de agência: ${nos.get(rec[0].b)!.nome} (${dm(rec[0].data)})`); }
       const enc = (o?.radar?.criterios || []).reduce((t, c) => t + (PESOS[c] || 0), 0);
       if (enc) { s += Math.round(enc * 0.35); F.push(`Encaixe do craft ${enc}/100`); }
       if (o?.ranking && o.ranking <= 20) { s += 15; F.push(`${o.ranking}º maior anunciante em mídia`); }
       const sinal = o?.radar?.sinais?.slice().sort((x, y) => (y.data || '').localeCompare(x.data || ''))[0];
-      if (sinal && (sinal.data || '') >= d120) { s += 10; F.push(curto2(sinal.texto)); if (!n.recente || (sinal.data || '') > n.recente) n.recente = sinal.data; }
+      if (sinal && (sinal.data || '') >= d120) { s += 10; F.push(curto2(sinal.texto)); n.sinal ||= curto2(sinal.texto); if (!n.recente || (sinal.data || '') > n.recente) n.recente = sinal.data; }
       if (n.tipo === 'agencia') {
         const cl = viz.filter((a) => nos.get(a.b)?.tipo === 'empresa').length; if (cl) { s += Math.min(15, cl * 2); F.push(`${cl} cliente(s) mapeado(s)`); }
         if (o?.perfil && /independente/i.test(o.perfil)) { s += 10; F.push('Independente: escolhe o fornecedor'); }
@@ -313,9 +346,32 @@ export function caminho(R: Reacao, id: string): { id: string; rotulo: string }[]
   return out;
 }
 
-/** Possibilidades de negócio da reação, da mais forte para a mais fraca (sem a semente e sem as extintas). */
+/**
+ * Possibilidades de negócio da reação, da mais forte para a mais fraca. Ficam de fora a semente, as extintas, as casas
+ * que já são cliente (expansão, não prospecção) e as pessoas sem empresa registrada (não há conta para abordar).
+ */
 export function leads(U: Universo, R: Reacao): (Ramo & { no: NoU })[] {
-  return R.geracoes.slice(1).flat().map((r) => ({ ...r, no: U.nos.get(r.id)! })).filter((x) => !x.no.extinta).sort((a, b) => b.forca - a.forca);
+  return R.geracoes.slice(1).flat().map((r) => ({ ...r, no: U.nos.get(r.id)! })).filter((x) => !x.no.extinta && !x.no.cliente && !x.no.naConta && !semEmpresa(x.no)).sort((a, b) => b.forca - a.forca);
+}
+
+/* ───────────────────────── Próxima ação ─────────────────────────
+ * O radar diz quem; a próxima ação diz como. A ordem segue o que converte em prospecção fria: apresentação por quem
+ * já conhece (ponte da equipe) > contato direto publicado > achar o contato. O sinal recente ("por que agora") não muda
+ * o canal, mas marca o ponto como pronto para abordar. Só usa o que o mapa e a coleção contatos já têm.
+ */
+export type Acao = 'apresentar' | 'abordar' | 'achar';
+export const ROT_ACAO: Record<Acao, string> = { apresentar: 'Pedir apresentação', abordar: 'Abordar direto', achar: 'Achar o contato' };
+export interface ProximaAcao { acao: Acao; texto: string; pronto: boolean; caminho: boolean; sinal: boolean }
+/** O ponto tem ponte com a PRODUCERIA: ligação direta com o ponto zero ou fato de ponte (pessoa da equipe que conhece). */
+export const temPonte = (U: Universo, n: NoU) => (U.adj.get(n.id) || []).some((a) => a.b === ORIGEM) || n.fatos.some((f) => /ponte com a PRODUCERIA/i.test(f));
+export function proximaAcao(U: Universo, n: NoU, contato: { email?: boolean; linkedin?: boolean }): ProximaAcao {
+  const ponte = temPonte(U, n), sinal = !!(n.sinal || n.recente), caminho = ponte || !!contato.email || !!contato.linkedin;
+  const acao: Acao = ponte ? 'apresentar' : caminho ? 'abordar' : 'achar';
+  const por = contato.email ? 'por e-mail' : 'pelo LinkedIn';
+  const texto = acao === 'apresentar' ? 'Pedir à equipe que apresente: alguém da casa conhece'
+    : acao === 'abordar' ? `Abordar ${por}${sinal ? ', citando o sinal recente' : ''}`
+    : n.tipo === 'pessoa' ? 'Achar o LinkedIn ou o e-mail da empresa antes do primeiro toque' : 'Achar quem contrata produção e o canal de contato';
+  return { acao, texto, pronto: caminho && sinal, caminho, sinal };
 }
 
 /** Busca de pontos do universo pelo nome (para escolher o ponto de partida). */
