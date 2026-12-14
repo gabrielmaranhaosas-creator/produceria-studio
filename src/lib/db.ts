@@ -4,7 +4,7 @@
  */
 
 export interface Doc<T = Record<string, unknown>> { id: string; data(): T }
-export interface Snap<T = Record<string, unknown>> { docs: Doc<T>[] }
+export interface Snap<T = Record<string, unknown>> { docs: Doc<T>[]; /** `fromCache`: entrega ainda não confirmada, que pode vir pela metade. */ metadata?: { fromCache: boolean } }
 export interface Consulta<T = Record<string, unknown>> {
   where(campo: string, op: string, valor: unknown): Consulta<T>;
   orderBy(campo: string, dir?: 'asc' | 'desc'): Consulta<T>;

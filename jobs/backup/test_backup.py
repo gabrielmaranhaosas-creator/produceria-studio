@@ -44,5 +44,22 @@ class Backup(unittest.TestCase):
             self.assertEqual(b["alertas"], ["alvos: 10 no backup anterior, 3 agora"])
 
 
+    def test_empacota_o_arquivo_exportado_pela_tela_ajustes(self):
+        with tempfile.TemporaryDirectory() as d:
+            col = {c: {} for c in empacotar.esperadas()}
+            col["alvos"] = {"a": {"nome": "A"}}
+            arq = os.path.join(d, "studio-exportacao-2026-01-01.json")
+            meta = {"data": "2026-01-01", "formato": 1, "total": 1, "contagem": {c: len(v) for c, v in col.items()}}
+            roda = lambda p: subprocess.run([sys.executable, "-B", os.path.join(AQUI, "empacotar.py"), arq, os.path.join(d, "fora"), "2026-01-01"], capture_output=True, text=True)
+            Path(arq).write_text(json.dumps({"meta": meta, "colecoes": col}))
+            r = json.loads(roda(arq).stdout)
+            self.assertEqual((r["confere"], r["total"], r["contagem"]["alvos"]), (True, 1, 1))
+            del col["b2g"]  # exportação incompleta não vira backup
+            Path(arq).write_text(json.dumps({"meta": meta, "colecoes": col}))
+            r = roda(arq)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn("b2g", r.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

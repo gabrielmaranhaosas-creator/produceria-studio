@@ -1,5 +1,5 @@
 {
-  "versao": "2026-12-01b",
+  "versao": "2026-12-14",
   "manifesto": "A PRODUCERIA tem como prioridade arte-finalização, retoque e tratamento de imagem (pré-impressão). Depois disputa filme, vídeo, fotografia, transmissão, som e conteúdo. Entra no radar só o que o próprio objeto pede, o que uma das três empresas pode assinar pelo CNAE e o que ainda aceita proposta. Confecção, impressão, instalação, locação e veiculação (outdoor, placa, fachada, letreiro, painel), agência de publicidade, shows, decoração e eventos ficam fora.",
   "modalidades": {
     "6": "Pregão - Eletrônico",
@@ -127,7 +127,7 @@
         "producao de (videos?|filmes?|curta)",
         "documentarios?\\b(?! (fiscal|contab))",
         "captacao (e edicao )?de (imagens|video|audio e video)",
-        "(?<!micro)filmage",
+        "(?<!micro)filmage(m|ns)\\b(?! (interna |externa )?(de |d[ao]s? )(pocos?|tubul|rede de|redes de|galeria|duto))",
         "cinegraf",
         "pos-?producao (de video|audiovisual)",
         "edicao (de )?(video|audiovisual)",

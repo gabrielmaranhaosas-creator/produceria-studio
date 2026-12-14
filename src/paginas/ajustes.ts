@@ -5,6 +5,7 @@ import { iaDisponivel } from '../lib/ia';
 import { SERVICOS } from '../lib/servicos';
 import { seletor } from './dom';
 import { confirmarNoBotao } from '../componentes';
+import { exportarTudo, COLECOES } from '../lib/exportar';
 
 /** Coleções contadas na tela. */
 export const CONTADAS: [string, string][] = [
@@ -13,8 +14,8 @@ export const CONTADAS: [string, string][] = [
 ];
 /** Coleções onde podem existir registros marcados como exemplo. */
 export const COM_EXEMPLOS = ['projetos', 'b2g', 'ofertas', 'frentes', 'linhas', 'habilitacao'];
-/** Tudo o que a exportação leva. */
-export const EXPORTADAS = [...new Set([...CONTADAS.map(([c]) => c), ...COM_EXEMPLOS, 'pecas', 'fichas', 'biblioteca', 'swot', 'tows', 'config', 'cerebro', 'contas'])];
+/** O que a tela acompanha ao vivo. A exportação lê o banco inteiro na hora do clique (ver lib/exportar). */
+const ACOMPANHADAS = [...new Set([...CONTADAS.map(([c]) => c), ...COM_EXEMPLOS])];
 export type Tema = 'sistema' | 'dark' | 'light';
 const TEMAS: [Tema, string][] = [['sistema', 'Seguir o sistema'], ['dark', 'Palco · escuro'], ['light', 'Papel · claro']];
 
@@ -35,7 +36,7 @@ export function montar(root: HTMLElement): () => void {
   <section aria-labelledby="aj-d"><div class="ph"><h2 class="d d-sub" id="aj-d">Dados</h2><span class="tag w" id="ajModo">Conectando</span></div>
     <p class="measure" id="ajTxt"></p><div class="kpis aj-n" id="ajN"></div>
     <div class="acts"><button type="button" id="ajExp" disabled>Exportar todos os dados (.json)</button><button type="button" class="ghost" id="ajEx" hidden></button></div>
-    <p class="note">O backup semanal leva uma cópia de tudo para o Google Drive toda segunda (veja em Rotinas do Claude).</p></section>
+    <p class="note" id="ajExpN">O arquivo leva as ${COLECOES.length} coleções do banco e serve de cópia de segurança. Tem dados da equipe e de contatos: guarde em lugar seguro.</p></section>
   <section aria-labelledby="aj-i"><div class="ph"><h2 class="d d-sub" id="aj-i">IA</h2><span class="tag w" id="ajIA">Verificando</span></div>
     <p class="measure">A leitura de editais, as análises go/no-go, as abordagens, as propostas, a SWOT e os diagnósticos consultam o Claude com a conta de quem está usando. Não há chave de API para configurar: a primeira consulta pede autorização.</p></section>
   <section aria-labelledby="aj-s"><div class="ph"><h2 class="d d-sub" id="aj-s">Sobre</h2></div><div class="measure aj-sobre">
@@ -46,6 +47,7 @@ export function montar(root: HTMLElement): () => void {
   const $ = seletor(root);
   let db: Banco | null = null, modo: 'conectando' | 'db' | 'local' = 'conectando';
   const dados: Record<string, { id: string; [k: string]: unknown }[]> = {};
+  let exportando = false;
   const offs: (() => void)[] = [];
   const avisar = (t: string) => { $('#ajLive').textContent = t; };
   const exemplos = () => COM_EXEMPLOS.flatMap((c) => (dados[c] || []).filter((d) => d.exemplo).map((d) => ({ c, id: d.id })));
@@ -59,21 +61,29 @@ export function montar(root: HTMLElement): () => void {
       ? 'Esta visualização não tem acesso ao armazenamento compartilhado: o que você registrar some ao fechar. Abra o Studio no Claude para salvar.'
       : 'Tudo o que a equipe registra (alvos, oportunidades, propostas, casos, avisos) fica no armazenamento deste Studio e aparece em tempo real para quem tem acesso. Só o tema e as escolhas de tela ficam no seu navegador.';
     $('#ajN').innerHTML = CONTADAS.map(([c, t]) => `<div class="k"><span class="kl">${t}</span><b>${dados[c] ? int(dados[c].length) : '—'}</b></div>`).join('');
-    $<HTMLButtonElement>('#ajExp').disabled = modo !== 'db';
+    $<HTMLButtonElement>('#ajExp').disabled = modo !== 'db' || exportando;
     const ex = exemplos(), b = $<HTMLButtonElement>('#ajEx');
     b.hidden = !ex.length;
     if (!b.hasAttribute('aria-live')) b.textContent = `Remover exemplos (${ex.length})`;
   }
 
   async function exportar() {
-    const tudo = Object.fromEntries(EXPORTADAS.map((c) => [c, dados[c] || []]));
+    const b = $<HTMLButtonElement>('#ajExp'), n = $('#ajExpN');
+    if (!db || b.disabled) return;
+    const dizer = (t: string) => { n.textContent = t; avisar(t); };
+    const txt = b.textContent;
+    exportando = true; b.disabled = true;
     try {
       const d = (await window.claude?.use('downloads')) as Downloads | undefined;
-      if (!d) { avisar('Download disponível só com o Studio aberto no Claude.'); return; }
-      const nome = `produceria-studio-${new Date().toISOString().slice(0, 10)}.json`;
-      const r = await d.save({ filename: nome, data: JSON.stringify(tudo, null, 2) });
-      if (r && r.status === 'saved') avisar('Arquivo salvo: ' + nome);
-    } catch (e) { if ((e as { code?: string })?.code !== 'declined') avisar('Não foi possível gerar o arquivo agora.'); }
+      if (!d) { dizer('Download disponível só com o Studio aberto no Claude.'); return; }
+      const dia = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+      const p = await exportarTudo(db, dia, { aoAndar: (f, t) => { b.textContent = `Lendo ${f} de ${t}…`; } });
+      const nome = `studio-exportacao-${dia}.json`;
+      const r = await d.save({ filename: nome, data: JSON.stringify(p) });
+      if (r && r.status === 'saved') dizer(`Arquivo salvo: ${nome}, com ${int(p.meta.total)} documentos.`);
+    } catch (e) {
+      if ((e as { code?: string })?.code !== 'declined') dizer(`Nada foi salvo: ${(e as Error)?.message || 'não foi possível gerar o arquivo agora'}. Tente de novo.`);
+    } finally { exportando = false; b.textContent = txt; b.disabled = modo !== 'db'; }
   }
 
   root.addEventListener('click', (ev) => {
@@ -97,7 +107,7 @@ export function montar(root: HTMLElement): () => void {
     db = await banco();
     modo = db ? 'db' : 'local'; render();
     if (!db) return;
-    for (const c of EXPORTADAS) offs.push(db.collection<Record<string, unknown>>(c).onSnapshot((s) => { dados[c] = s.docs.map((d) => ({ ...d.data(), id: d.id })); render(); }, () => {}));
+    for (const c of ACOMPANHADAS) offs.push(db.collection<Record<string, unknown>>(c).onSnapshot((s) => { dados[c] = s.docs.map((d) => ({ ...d.data(), id: d.id })); render(); }, () => {}));
   })();
   return () => { offs.forEach((x) => { try { x(); } catch { /* já cancelado */ } }); };
 }
