@@ -626,6 +626,44 @@ describe('Ajustes e dados', () => {
   });
 });
 
+describe('Exportação completa', () => {
+  it('leva todas as coleções do backup e espera a entrega definitiva das grandes', async () => {
+    const { exportarTudo, COLECOES } = await import('../src/lib/exportar');
+    expect(COLECOES).toEqual(expect.arrayContaining(['alvos', 'b2g', 'mapa_pessoas', 'mapa_agencias', 'alertas', 'base_vencedores', 'relatorios']));
+    const doc = (id: string) => ({ id, data: () => ({ nome: id }) });
+    const banco = { collection: (c: string) => ({ onSnapshot(ok: (s: unknown) => void) {
+      if (c !== 'b2g') { queueMicrotask(() => ok({ docs: c === 'alvos' ? [doc('a')] : [], metadata: { fromCache: false } })); return () => {}; }
+      queueMicrotask(() => ok({ docs: [doc('1')], metadata: { fromCache: true } })); // primeira entrega: só uma parte
+      setTimeout(() => ok({ docs: [doc('1'), doc('2')], metadata: { fromCache: false } }), 5);
+      return () => {};
+    } }) } as any;
+    const r = await exportarTudo(banco, '2026-12-14');
+    expect(Object.keys(r.colecoes).sort()).toEqual([...COLECOES].sort());
+    expect(r.colecoes.b2g).toEqual({ 1: { nome: '1' }, 2: { nome: '2' } });
+    expect(r.meta).toMatchObject({ data: '2026-12-14', formato: 1, total: 3 });
+    expect(r.meta.contagem.alvos).toBe(1);
+  });
+  it('não gera arquivo pela metade: coleção que falha ou não chega inteira interrompe e diz qual foi', async () => {
+    const { exportarTudo } = await import('../src/lib/exportar');
+    const com = (b2g: (ok: (s: unknown) => void, erro: (e: unknown) => void) => void) => ({ collection: (c: string) => ({ onSnapshot(ok: (s: unknown) => void, erro: (e: unknown) => void) {
+      if (c === 'b2g') b2g(ok, erro); else queueMicrotask(() => ok({ docs: [], metadata: { fromCache: false } }));
+      return () => {};
+    } }) }) as any;
+    await expect(exportarTudo(com((_, erro) => queueMicrotask(() => erro({ code: 'revoked' }))), '2026-12-14')).rejects.toThrow(/b2g/);
+    await expect(exportarTudo(com((ok) => queueMicrotask(() => ok({ docs: [], metadata: { fromCache: true } }))), '2026-12-14', { limiteMs: 30 })).rejects.toThrow(/b2g/);
+  });
+  it('o botão de Ajustes salva o arquivo com as coleções que antes ficavam de fora', async () => {
+    const db = bancoFalso({ mapa_pessoas: { p: { nome: 'Pessoa Teste' } }, alvos: { a: { nome: 'A' } } });
+    const { raiz } = await montar('ajustes', db);
+    const salvos: { filename: string; data: string }[] = [];
+    (window as any).claude = { use: async (n: string) => (n === 'downloads' ? { save: async (o: any) => { salvos.push(o); return { status: 'saved' }; } } : db.banco) };
+    raiz.querySelector<HTMLButtonElement>('#ajExp')!.click(); await espera(60);
+    expect(salvos[0].filename).toMatch(/^studio-exportacao-\d{4}-\d\d-\d\d\.json$/);
+    expect(JSON.parse(salvos[0].data).colecoes.mapa_pessoas.p.nome).toBe('Pessoa Teste');
+    expect(raiz.querySelector('#ajLive')?.textContent).toContain('2 documentos');
+  });
+});
+
 describe('Oficina', () => {
   it('Gráfica calcula aproveitamento, salva a ficha e monta o pacote do job', async () => {
     const { aproveitamento, folhasNecessarias, pacoteJob, novaFicha } = await import('../src/paginas/grafica');

@@ -312,3 +312,19 @@
 .iv-gr::before{content:'· '}
 .iv-idd .iv-id{font-size:var(--fs-md,15px)}
 #ivS .iv-id,#ivLigS .iv-id{margin:2px 0 0}
+
+/* pente fino do LinkedIn */
+.iv .iv-li{margin:24px 0 8px;padding:20px 0 4px;border-top:1px solid var(--line)}
+.iv .iv-li-lista{list-style:none;margin:12px 0 0;padding:0;display:grid;border-top:1px solid var(--line-strong)}
+.iv .iv-li-l{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--line)}
+.iv .iv-li-n{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;min-width:0}
+.iv .iv-li-n .lnk{padding:0;min-height:0}
+.iv .iv-li-a{display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:flex-end}
+.iv .iv-li-b{font-size:12.5px;color:var(--ink);text-decoration:underline dashed;text-underline-offset:3px}
+.iv .iv-li-f{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.iv .iv-li-f input{width:240px;min-height:32px;padding:4px 10px;font-size:12.5px}
+.iv .iv-li-f .note{flex-basis:100%}
+.iv .iv-cto .iv-li-f{margin-top:8px}
+.iv .iv-cto .iv-li-f input{flex:1;min-width:0}
+.iv .iv-rd-leg i.sl{border-style:dashed}
+@media (max-width:760px){.iv .iv-li-l{grid-template-columns:1fr}.iv .iv-li-a{justify-content:flex-start}.iv .iv-li-f input{width:100%}}

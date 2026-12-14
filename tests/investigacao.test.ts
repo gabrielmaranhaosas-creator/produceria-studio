@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { citados, montarCaso, linhagem, montarUniverso, reacao, caminho, leads, buscarNo, novidades, chegadas, idDeOrg, semEmpresa, proximaAcao, ORIGEM, type PessoaInv, type OrgInv, type OrgGrafo } from '../src/lib/investigacao';
+import { citados, montarCaso, linhagem, montarUniverso, reacao, caminho, leads, buscarNo, novidades, chegadas, idDeOrg, semEmpresa, proximaAcao, validarLinkedin, linkedinDoNo, buscaLinkedin, coberturaLinkedin, ORIGEM, type NoU, type PessoaInv, type OrgInv, type OrgGrafo } from '../src/lib/investigacao';
 import { chave } from '../src/lib/nomes';
 
 const equipe: PessoaInv[] = [
@@ -102,6 +102,19 @@ describe('Investigação: reação em cadeia', () => {
     expect(proximaAcao(U, natura, { email: true })).toMatchObject({ acao: 'abordar', texto: 'Abordar por e-mail, citando o sinal recente', pronto: true, sinal: true });
     expect(proximaAcao(U, natura, {})).toMatchObject({ acao: 'achar', caminho: false, pronto: false });
   });
+  it('LinkedIn: confere o link pelo tipo, normaliza, separa perfil de busca e conta a cobertura', () => {
+    expect(validarLinkedin('https://br.linkedin.com/in/fulano-tal/?trk=x', 'pessoa')).toEqual({ url: 'https://www.linkedin.com/in/fulano-tal' });
+    expect(validarLinkedin('linkedin.com/in/x', 'pessoa').erro).toMatch(/Cole o link/);
+    expect(validarLinkedin('https://www.linkedin.com/company/natura', 'pessoa').erro).toMatch(/perfil/);
+    expect(validarLinkedin('https://www.linkedin.com/in/x', 'agencia').erro).toMatch(/página/);
+    expect(validarLinkedin('https://www.linkedin.com/company/natura/about/', 'empresa')).toEqual({ url: 'https://www.linkedin.com/company/natura' });
+    const p = { id: 'p:x', tipo: 'pessoa', nome: 'Pessoa Teste', sub: '', nota: 0, fatos: [], org: 'Casa Teste', fontes: ['https://www.linkedin.com/company/casa'] } as NoU;
+    expect(linkedinDoNo(p)).toBe(''); // página de empresa não é o perfil da pessoa
+    expect(buscaLinkedin(p)).toBe('https://www.linkedin.com/search/results/people/?keywords=Pessoa%20Teste%20Casa%20Teste');
+    expect(linkedinDoNo({ ...p, fontes: ['https://www.linkedin.com/in/pessoa-teste'] })).toBe('https://www.linkedin.com/in/pessoa-teste');
+    const V = montarUniverso({ agencias: [org('Agência Com Página', [], { linkedin: 'https://www.linkedin.com/company/acp' })], empresas: [], pessoas: [], orgsInv: [], hoje: '2026-12-08' });
+    expect(coberturaLinkedin(V).agencia).toEqual({ total: 1, com: 1 });
+  });
   it('a chave normaliza igual com e sem memória', () => {
     expect(chave('Agência  São Paulo LTDA')).toBe('agencia sao paulo');
     expect(chave('Agência  São Paulo LTDA')).toBe('agencia sao paulo');
@@ -113,7 +126,7 @@ describe('Investigação: a tela', () => {
   afterEach(() => { delete (window as any).claude; vi.resetModules(); });
   it('abre a reação a partir da PRODUCERIA, acende o caminho e parte de outro ponto', async () => {
     const colecoes: Record<string, unknown[]> = { mapa_pessoas: [...equipe, ...contatos], mapa_agencias: agencias, mapa_empresas: [], movimentos: [], alvos: [] };
-    const banco = { collection: (c: string) => ({ onSnapshot(ok: (s: unknown) => void) { queueMicrotask(() => ok({ docs: (colecoes[c] || []).map((d: any) => ({ id: d.id, data: () => d })) })); return () => {}; }, doc: () => ({ set: async () => {} }) }) };
+    const banco = { collection: (c: string) => ({ onSnapshot(ok: (s: unknown) => void) { queueMicrotask(() => ok({ docs: (colecoes[c] || []).map((d: any) => ({ id: d.id, data: () => d })) })); return () => {}; }, doc: () => ({ set: async () => {}, update: async () => {} }) }) };
     (window as any).claude = { use: async (n: string) => (n === 'db' ? banco : null) };
     const { montar } = await import('../src/paginas/investigacao');
     const raiz = document.createElement('div'); document.body.appendChild(raiz);
@@ -130,6 +143,10 @@ describe('Investigação: a tela', () => {
     ana.click();
     expect(raiz.querySelector('.iv-dossie h3')?.textContent).toBe('Ana Lima Alves');
     expect(raiz.querySelector('.iv-dossie [data-alvo]')).toBeTruthy();
+    expect(raiz.querySelector('.iv-dossie .iv-li-b')?.getAttribute('href')).toMatch(/linkedin\.com\/search\/results\/people\/\?keywords=Ana%20Lima%20Alves/);
+    expect(raiz.querySelector('.iv-dossie [data-form-li="p:pe-ana"]')).toBeTruthy();
+    expect(raiz.querySelectorAll('#ivLi [data-litipo]').length).toBe(3); // cobertura: pessoas, agências, anunciantes
+    expect(raiz.querySelector('#ivLi .iv-li-lista [data-form-li]')).toBeTruthy();
     raiz.querySelector<HTMLElement>('.iv-dossie [data-s]')!.click();
     expect(raiz.querySelector('#ivR [aria-current="true"]')?.textContent).toBe('Ana Lima Alves');
     fim();

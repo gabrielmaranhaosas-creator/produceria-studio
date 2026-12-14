@@ -6,7 +6,7 @@ import { hoje as hojeISO, addDias } from '../lib/datas';
 import { slug, mesmaEmpresa } from '../lib/nomes';
 import { banco, lerBase, type Colecao } from '../lib/db';
 import { montarGrafo, NIVEIS, type MercadoBase, type MovimentoBase, type EmpresaMapa, type AgenciaMapa, type PessoaMapa } from '../lib/grafo';
-import { semEmpresa, proximaAcao, ROT_ACAO, type ProximaAcao, montarUniverso, reacao, caminho, leads, buscarNo, linhagem, novidades, chegadas, multiverso, ordenarReacao, dadosDoArquivo, ilhas, atalhos, ehEquipe, ORIGEM, TIPOS_LIGACAO, type Novidades, type Ramo, type Universo, type Reacao, type NoU, type PessoaInv, type OrgInv, type Multiverso, type LigacaoInv, type Missao, type TipoLigacao } from '../lib/investigacao';
+import { semEmpresa, linkedinDoNo, buscaLinkedin, validarLinkedin, coberturaLinkedin, proximaAcao, ROT_ACAO, type ProximaAcao, montarUniverso, reacao, caminho, leads, buscarNo, linhagem, novidades, chegadas, multiverso, ordenarReacao, dadosDoArquivo, ilhas, atalhos, ehEquipe, ORIGEM, TIPOS_LIGACAO, type Novidades, type Ramo, type Universo, type Reacao, type NoU, type PessoaInv, type OrgInv, type Multiverso, type LigacaoInv, type Missao, type TipoLigacao } from '../lib/investigacao';
 import { htmlDoMapa, fontesDaPagina } from '../lib/mapa-arquivo';
 import { baixarArquivo } from './oficina';
 import type { Alvo } from '../lib/tipos';
@@ -44,7 +44,7 @@ export function montar(root: HTMLElement): () => void {
  <div class="iv-mesa" id="ivMesa">
   <div class="iv-rd" id="ivRd" role="region" aria-label="Multiverso: o ponto de partida no centro, uma volta por ramificação"><svg class="iv-rd-s" id="ivRdS" role="group" aria-label="Pontos da reação"><g id="ivRdG"></g></svg>
    <div class="iv-rd-z" role="group" aria-label="Zoom"><button type="button" data-zoom="1.4" aria-label="Aproximar">+</button><button type="button" data-zoom="0.7" aria-label="Afastar">−</button><button type="button" data-zoom="0" aria-label="Ver a reação inteira">⌂</button></div>
-   <div class="iv-rd-leg" role="group" aria-label="Mostrar no mapa"><span class="iv-rd-lt">Mostrar</span><button type="button" data-tf="ag" aria-pressed="true"><i class="ag"></i>agências</button><button type="button" data-tf="em" aria-pressed="true"><i class="em"></i>anunciantes</button><button type="button" data-tf="pe" aria-pressed="true"><i class="pe"></i>pessoas</button><button type="button" data-tf="ct" aria-pressed="true"><i class="ct"></i>contratam produção</button><button type="button" class="iv-pg" id="ivPg" data-pg aria-pressed="false" title="Mostrar só quem contrata produção gráfica: pessoas pelo cargo (produtor gráfico, trade, PDV, visual merchandising), casas onde elas estão e marcas de ponto de venda. Gráficas são fornecedoras e ficam de fora."><i class="pg"></i>contratam produção gráfica <b class="num" id="ivPgN"></b></button><span class="iv-rd-lt iv-rd-rk"><i aria-hidden="true">1</i>os 10 mais fortes do radar</span></div>
+   <div class="iv-rd-leg" role="group" aria-label="Mostrar no mapa"><span class="iv-rd-lt">Mostrar</span><button type="button" data-tf="ag" aria-pressed="true"><i class="ag"></i>agências</button><button type="button" data-tf="em" aria-pressed="true"><i class="em"></i>anunciantes</button><button type="button" data-tf="pe" aria-pressed="true"><i class="pe"></i>pessoas</button><button type="button" data-tf="ct" aria-pressed="true"><i class="ct"></i>contratam produção</button><button type="button" class="iv-pg" id="ivPg" data-pg aria-pressed="false" title="Mostrar só quem contrata produção gráfica: pessoas pelo cargo (produtor gráfico, trade, PDV, visual merchandising), casas onde elas estão e marcas de ponto de venda. Gráficas são fornecedoras e ficam de fora."><i class="pg"></i>contratam produção gráfica <b class="num" id="ivPgN"></b></button><button type="button" class="iv-pg" id="ivSl" data-semli aria-pressed="false" title="Mostrar só os pontos sem LinkedIn confirmado: a fila do pente fino no mapa"><i class="sl"></i>sem LinkedIn <b class="num" id="ivSlN"></b></button><span class="iv-rd-lt iv-rd-rk"><i aria-hidden="true">1</i>os 10 mais fortes do radar</span></div>
    <div class="iv-tip" id="ivTip" role="tooltip" hidden></div></div>
   <div class="iv-rolo" id="ivRolo" tabindex="0" role="region" aria-label="Quadro da reação em cadeia, rola por dentro"><section class="iv-quadro" id="ivQd"></section></div>
   <aside class="iv-ficha" id="ivFi" aria-live="polite" aria-label="Dossiê do ponto escolhido"></aside>
@@ -55,6 +55,7 @@ export function montar(root: HTMLElement): () => void {
  <section class="iv-rdr" aria-labelledby="ivLT"><h2 class="iv-h" id="ivLT">Radar de prospecção</h2><p class="note">As possibilidades de negócio desta reação, da mais forte para a mais fraca, cada uma com a próxima ação: pedir apresentação a quem da equipe conhece, abordar direto pelo contato publicado ou, sem nenhum dos dois, achar o contato antes. Pronto quer dizer caminho de contato e um sinal recente (conta nova, troca de agência, notícia).</p>
   <div class="iv-fu" id="ivFu" role="group" aria-label="Funil do radar: clique para filtrar"></div>
   <div class="seg sm" id="ivLF" role="group" aria-label="Mostrar no radar"><button type="button" data-lf="" aria-pressed="true">Tudo</button><button type="button" data-lf="pronto" aria-pressed="false">Prontos</button><button type="button" data-lf="apresentar" aria-pressed="false">Pedir apresentação</button><button type="button" data-lf="abordar" aria-pressed="false">Abordar direto</button><button type="button" data-lf="achar" aria-pressed="false">Achar o contato</button><button type="button" data-lf="novo" aria-pressed="false">Novos</button></div><p class="note" id="ivLE"></p><ol class="iv-radar" id="ivL"></ol><p class="iv-radar-mais" id="ivLM"></p></section>
+ <section class="iv-li" id="ivLi" aria-labelledby="ivLiT"></section>
 </div>`;
   const $ = seletor(root);
   let mercado: MercadoBase | null = null, movs: MovimentoBase[] = [], emp: (EmpresaMapa & OrgInv)[] = [], ags: (AgenciaMapa & OrgInv)[] = [], pes: PessoaInv[] = [], alvos: Alvo[] = [];
@@ -84,7 +85,11 @@ export function montar(root: HTMLElement): () => void {
   const PG = 'studio.iv.grafica';
   let pgOn = (() => { try { return localStorage.getItem(PG) === '1'; } catch { return false; } })();
   const chaveTipo = (n: NoU) => (n.tipo === 'agencia' ? 'ag' : n.tipo === 'empresa' ? 'em' : n.tipo === 'pessoa' ? (n.nivel === 'contrata' ? 'ct' : 'pe') : '');
-  const linkedinDe = (n: NoU) => n.fontes.find((u) => /linkedin\.com\/(in|company)\//i.test(u)) || (n.tipo !== 'pessoa' ? [...ags, ...emp].find((o) => o.nome === n.nome)?.linkedin : undefined) || contatoDaOrg(contatos, n.tipo === 'pessoa' ? undefined : n.nome)?.linkedin;
+  const linkedinDe = (n: NoU) => linkedinDoNo(n) || (n.tipo !== 'pessoa' ? validarLinkedin(contatoDaOrg(contatos, n.nome)?.linkedin || '', n.tipo).url || '' : '');
+  /** O LinkedIn do ponto na tela: o perfil confirmado ou a busca pronta, sempre dizendo qual dos dois é. */
+  const liHtml = (n: NoU) => { const u = linkedinDe(n); return u ? link(u, 'LinkedIn') : `<a class="iv-li-b" href="${esc(buscaLinkedin(n))}" target="_blank" rel="noopener">Buscar no LinkedIn ↗<span class="sr"> (abre em nova aba; é uma busca, confirme o perfil)</span></a>`; };
+  /** O campo para colar e gravar o LinkedIn confirmado de um ponto. */
+  const liForm = (n: NoU, curto = false) => `<form class="iv-li-f" data-form-li="${esc(n.id)}" novalidate><label class="sr" for="li-${esc(n.id)}">LinkedIn de ${esc(n.nome)}</label><input id="li-${esc(n.id)}" name="li" type="url" inputmode="url" autocomplete="off" placeholder="${n.tipo === 'pessoa' ? 'linkedin.com/in/…' : 'linkedin.com/company/…'}"><button type="submit" class="${curto ? 'sm' : ''}">Gravar</button>${liMsg[n.id] ? `<span class="note" role="status">${esc(liMsg[n.id])}</span>` : ''}</form>`;
   /** E-mails publicados que alcançam o ponto: os da própria organização ou, para pessoa, os da empresa onde trabalha. */
   const emailsDe = (n: NoU) => { const c = contatoDaOrg(contatos, n.tipo === 'pessoa' ? n.org : n.nome); return { c, emails: (c?.emails || []).filter((e) => !/imprensa/.test(e.tipo) || n.tipo !== 'pessoa') }; };
   const VISTO = 'studio.iv.visto';
@@ -101,6 +106,11 @@ export function montar(root: HTMLElement): () => void {
   /** Os 10 mais fortes do radar ganham número no multiverso e na lista: o mapa e o radar se leem juntos. */
   let topo = new Map<string, number>();
   /** Filtros do radar que não estão nos botões (vêm dos indicadores e do funil). */
+  // pente fino do LinkedIn: o tipo em foco, quantos mostrar, o que está sendo gravado e o filtro do mapa (guardado)
+  let liTipo: 'pessoa' | 'agencia' | 'empresa' = 'pessoa', liLim = 12, liMsg: Record<string, string> = {};
+  const SL = 'studio.iv.semli';
+  let slOn = (() => { try { return localStorage.getItem(SL) === '1'; } catch { return false; } })();
+  let colPes: Colecao<PessoaInv> | null = null, colAg: Colecao<OrgInv> | null = null, colEm: Colecao<OrgInv> | null = null;
   const ROT_LF: Record<string, string> = { contrata: 'pessoas que contratam produção', caminho: 'com caminho de contato', sinal: 'com sinal recente' };
   const ramos = () => new Map(R.geracoes.flat().map((r) => [r.id, r]));
 
@@ -159,7 +169,8 @@ export function montar(root: HTMLElement): () => void {
     if (q.classList.contains('entra')) mv.classList.add('entra'); else mv.classList.remove('entra');
     if (performance.now() < animarAte) { vk = 1; vx = 0; vy = 0; }
     $('#ivFoN').textContent = String(M.fora);
-    radial(); acender(); desenhar(); ficha(); radar(L); pontes();
+    $('#ivSlN').textContent = String([...U.nos.values()].filter((n) => n.tipo !== 'origem' && !n.extinta && !linkedinDe(n)).length);
+    radial(); acender(); desenhar(); ficha(); radar(L); pente(); pontes();
   }
 
   /** Aplica a visão (multiverso ou colunas) nos controles e na mesa. */
@@ -231,9 +242,9 @@ export function montar(root: HTMLElement): () => void {
   function filtrar() {
     root.querySelectorAll<HTMLElement>('#ivRd [data-tf]').forEach((b) => b.setAttribute('aria-pressed', String(!tf.has(b.dataset.tf || ''))));
     const fora = new Set<string>();
-    const pg = $('#ivPg'); pg.setAttribute('aria-pressed', String(pgOn));
+    const pg = $('#ivPg'); pg.setAttribute('aria-pressed', String(pgOn)); $('#ivSl').setAttribute('aria-pressed', String(slOn));
     $('#ivPgN').textContent = String([...U.nos.values()].filter((n) => n.compraGrafica).length);
-    root.querySelectorAll<SVGGElement>('#ivRdG .mv-n').forEach((g) => { const id = g.dataset.n || '', o = (tf.has(g.dataset.t || '') || (pgOn && id !== ORIGEM && !no(id)?.compraGrafica)) && id !== sel; g.classList.toggle('oculto', o); if (o) fora.add(g.dataset.n || ''); });
+    root.querySelectorAll<SVGGElement>('#ivRdG .mv-n').forEach((g) => { const id = g.dataset.n || '', o = (tf.has(g.dataset.t || '') || (pgOn && id !== ORIGEM && !no(id)?.compraGrafica) || (slOn && id !== ORIGEM && (!no(id) || !!no(id)!.extinta || !!linkedinDe(no(id)!)))) && id !== sel; g.classList.toggle('oculto', o); if (o) fora.add(g.dataset.n || ''); });
     root.querySelectorAll<SVGPathElement>('#ivRdG .mv-f').forEach((f) => f.classList.toggle('oculto', fora.has(f.dataset.de || '') || fora.has(f.dataset.para || '')));
   }
   /** Passar o mouse num ponto: acende ele, os vizinhos e os fios, e mostra o cartão com quem é e como chegar. */
@@ -367,6 +378,46 @@ export function montar(root: HTMLElement): () => void {
       <div class="iv-barras" style="--n:${janela}">${C.map((c) => `<button type="button" class="iv-dia${c.dia === (foco || N.diaP) ? ' on' : ''}" data-dia="${c.dia}" aria-pressed="${c.dia === foco}" title="${dt(c.dia)}: ${c.pessoas} pessoa(s), ${c.contas} troca(s) de conta" aria-label="${dt(c.dia)}: ${c.pessoas} pessoas, ${c.contas} trocas de conta"><i style="height:${c.pessoas ? Math.max(5, Math.round(Math.sqrt(c.pessoas / max) * 100)) : 0}%"></i>${c.contas ? `<s>${c.contas}</s>` : ''}</button>`).join('')}</div>
       <div class="iv-barras-e note"><span>${dt(C[0].dia).slice(0, 5)}</span><span>hoje</span></div>
       <p class="note">Barra: pessoas que a coleta gravou. Selo: trocas de conta noticiadas. Clique num dia para ver o que chegou nele.</p></div>`;
+  }
+
+  /** Pente fino do LinkedIn: a cobertura por tipo e a fila de quem ainda não tem perfil confirmado, do mais forte ao mais fraco. */
+  function pente() {
+    const el = $('#ivLi'); if (U.nos.size <= 1) { el.innerHTML = ''; return; }
+    const C = coberturaLinkedin(U), rm = ramos();
+    // a cobertura conta também o LinkedIn de página vindo da coleção contatos
+    for (const n of U.nos.values()) if (n.tipo !== 'pessoa' && n.tipo !== 'origem' && !n.extinta && !linkedinDoNo(n) && linkedinDe(n)) C[n.tipo].com++;
+    const ROT: Record<string, string> = { pessoa: 'Pessoas', agencia: 'Agências', empresa: 'Anunciantes' };
+    const fila = [...U.nos.values()].filter((n) => n.tipo === liTipo && !n.extinta && !linkedinDe(n))
+      .sort((a, b) => Number(rm.has(b.id)) - Number(rm.has(a.id)) || (rm.get(b.id)?.forca ?? b.nota) - (rm.get(a.id)?.forca ?? a.nota));
+    const tot = Object.values(C).reduce((s, c) => s + c.total, 0), com = Object.values(C).reduce((s, c) => s + c.com, 0);
+    const linha = (n: NoU) => { const r = rm.get(n.id); return `<li class="iv-li-l"><span class="iv-li-n"><button type="button" class="lnk" data-n="${esc(n.id)}"><b>${esc(n.nome)}</b></button> ${ident(n, r ? gerRot(r.ger) : '')}</span><span class="iv-li-a"><a class="iv-li-b" href="${esc(buscaLinkedin(n))}" target="_blank" rel="noopener">Buscar no LinkedIn ↗<span class="sr"> (abre em nova aba)</span></a>${liForm(n, true)}</span></li>`; };
+    el.innerHTML = `<header class="iv-mv-h"><h2 class="iv-h" id="ivLiT">Pente fino do LinkedIn</h2><p class="note">Cada ponto do multiverso precisa de um LinkedIn confirmado: perfil de pessoa (linkedin.com/in/…) ou página de agência e anunciante (linkedin.com/company/…). A busca abre o LinkedIn já com o nome; confira que é a pessoa ou a casa certa, cole o link e grave. Só o link gravado conta como mapeado, e ele vira a fonte do ponto. <b>${com}</b> de ${tot} pontos mapeados (${tot ? Math.round((100 * com) / tot) : 0}%).</p></header>
+      <div class="iv-fu iv-li-cob" role="group" aria-label="Cobertura por tipo: clique para ver a fila">${(['pessoa', 'agencia', 'empresa'] as const).map((t) => `<button type="button" class="iv-fu-l" data-litipo="${t}" aria-pressed="${liTipo === t}"><span class="iv-fu-r">${ROT[t]}</span><span class="iv-fu-b" aria-hidden="true"><i style="width:${C[t].total ? ((100 * C[t].com) / C[t].total).toFixed(1) : 0}%"></i></span><b class="num">${C[t].com}</b><span class="note">de ${C[t].total}</span></button>`).join('')}</div>
+      <p class="note">${fila.length} ${pl(fila.length, ROT[liTipo].toLowerCase().replace(/s$/, '') + ' sem LinkedIn', ROT[liTipo].toLowerCase() + ' sem LinkedIn')}, primeiro os que estão nesta reação, do mais forte ao mais fraco.</p>
+      ${fila.length ? `<ol class="iv-li-lista">${fila.slice(0, liLim).map(linha).join('')}</ol>` : '<p class="note">Todos mapeados neste tipo.</p>'}
+      ${fila.length > liLim ? `<p class="iv-radar-mais"><button type="button" class="ghost" data-limais>Mostrar mais ${Math.min(12, fila.length - liLim)} (${fila.length - liLim} restantes)</button></p>` : ''}`;
+  }
+  /** Grava o LinkedIn confirmado no cadastro do ponto: pessoa em mapa_pessoas; agência e anunciante no próprio cadastro (ou num novo, se o ponto só existe no Big Data). */
+  async function gravarLinkedin(id: string, valor: string) {
+    const n = no(id); if (!n) return;
+    const v = validarLinkedin(valor, n.tipo);
+    if (!v.url) { liMsg[id] = v.erro || ''; pente(); ficha(); return; }
+    const url = v.url;
+    try {
+      if (n.tipo === 'pessoa') {
+        const pid = id.slice(2), p = pes.find((x) => x.id === pid); if (!p) throw new Error('pessoa fora do cadastro');
+        if (colPes) await colPes.doc(pid).update({ linkedin: url }); else { pes = pes.map((x) => (x.id === pid ? { ...x, linkedin: url } : x)); }
+      } else {
+        const ehAg = n.tipo === 'agencia', lista: OrgInv[] = ehAg ? ags : emp, col = ehAg ? colAg : colEm;
+        const o = lista.find((x) => mesmaEmpresa(x.nome, n.nome));
+        const setor = n.tipo === 'empresa' ? n.sub.split(' · ')[0] : '';
+        const novo: OrgInv = { id: (ehAg ? 'ag-' : 'em-') + slug(n.nome), nome: n.nome, linkedin: url, fontes: [url], ...(setor && !/^(Anunciante|Organização)$/.test(setor) ? { setor } : {}) };
+        if (col) await (o ? col.doc(o.id).update({ linkedin: url }) : col.doc(novo.id).set({ ...novo, atualizadoEm: new Date().toISOString() }));
+        else if (ehAg) ags = o ? ags.map((x) => (x.id === o.id ? { ...x, linkedin: url } : x)) : [...ags, novo as AgenciaMapa & OrgInv];
+        else emp = o ? emp.map((x) => (x.id === o.id ? { ...x, linkedin: url } : x)) : [...emp, novo as EmpresaMapa & OrgInv];
+      }
+      delete liMsg[id]; $('#ivLive').textContent = `LinkedIn de ${n.nome} gravado${colPes ? '' : ' (só nesta sessão)'}.`; agendar();
+    } catch (e) { liMsg[id] = 'Não foi possível gravar: ' + mensagem(e); pente(); ficha(); }
   }
 
   /** Pontes: como ligar as ilhas fora de alcance e encurtar o caminho dos abertos que estão longe. */
@@ -504,8 +555,8 @@ export function montar(root: HTMLElement): () => void {
   function contatoHtml(n: NoU) {
     const { c, emails } = emailsDe(n), li = linkedinDe(n), site = n.tipo !== 'pessoa' ? c?.site : '';
     const lis = emails.map((e) => `<li><a href="mailto:${esc(e.email)}">${esc(e.email)}</a> <span class="note">${esc(n.tipo === 'pessoa' ? 'da empresa · ' + e.tipo : e.tipo)}${e.fonte ? ` · ${link(e.fonte, 'fonte')}` : ''}</span></li>`).join('');
-    const extra = [li ? link(li, 'LinkedIn') : '', site ? link(site, host(site)) : ''].filter(Boolean).join(' · ');
-    return `<div class="iv-cto"><span class="lab">Contato</span>${lis ? `<ul class="iv-cto-l">${lis}</ul>` : `<p class="note">Sem e-mail publicado${n.tipo === 'pessoa' ? ' (nem da empresa)' : ''}. ${li ? 'O caminho é o LinkedIn.' : 'Registre uma ligação ou busque o contato.'}</p>`}${extra ? `<p class="iv-cto-x">${extra}</p>` : ''}</div>`;
+    const extra = [liHtml(n), site ? link(site, host(site)) : ''].filter(Boolean).join(' · ');
+    return `<div class="iv-cto"><span class="lab">Contato</span>${lis ? `<ul class="iv-cto-l">${lis}</ul>` : `<p class="note">Sem e-mail publicado${n.tipo === 'pessoa' ? ' (nem da empresa)' : ''}. ${li ? 'O caminho é o LinkedIn.' : 'Ache o perfil pela busca e grave o link aqui.'}</p>`}<p class="iv-cto-x">${extra}${li ? ' <span class="note">confirmado</span>' : ''}</p>${!li && !n.extinta ? liForm(n) : ''}</div>`;
   }
 
   /** O funil do radar: das possibilidades às prontas para abordar. Cada degrau filtra a lista. */
@@ -536,7 +587,7 @@ export function montar(root: HTMLElement): () => void {
       const cam = caminho(R, x.id).map((c) => no(c.id)?.nome || '').join(' → '), cli = ehCliente(x.no), a = cli || semEmpresa(x.no) ? null : aDe(x.no), rk = topo.get(x.id);
       // a ação já diz "pedir apresentação": o fato da ponte não se repete nas etiquetas
       const fts = a?.acao === 'apresentar' ? x.no.fatos.filter((f) => !/ponte com a PRODUCERIA/i.test(f)) : x.no.fatos;
-      const prim = !a ? '' : a.acao === 'achar' ? `<button type="button" class="ghost sm" data-n="${esc(x.id)}">Ver o que falta</button>` : `<button type="button" class="sm" data-mesa="${esc(x.id)}">${a.acao === 'apresentar' ? 'Pedir apresentação' : 'Escrever'} pela Mesa</button>`;
+      const prim = !a ? '' : a.acao === 'achar' ? liHtml(x.no) : `<button type="button" class="sm" data-mesa="${esc(x.id)}">${a.acao === 'apresentar' ? 'Pedir apresentação' : 'Escrever'} pela Mesa</button>`;
       return `<li class="iv-ld${x.id === sel ? ' on' : ''}${a?.pronto ? ' pronto' : ''}"><span class="iv-ldn"><b class="num">${x.forca}</b><span class="iv-ldb" aria-hidden="true"><i style="width:${Math.round((100 * x.forca) / max)}%"></i></span></span><span class="iv-ldc"><span>${rk ? `<span class="iv-rk" title="${rk}º mais forte do radar, com o mesmo número no multiverso">${rk}</span> ` : ''}<button type="button" class="lnk" data-n="${esc(x.id)}"><b>${esc(x.no.nome)}</b></button>${novo(x.id) ? ' <span class="iv-novo">novo</span>' : ''}</span> ${ident(x.no)}${a ? `<span class="iv-pa a-${a.acao}"><b>${esc(ROT_ACAO[a.acao])}</b>${a.pronto ? '<span class="tag ok">pronto</span>' : ''}<span>${esc(a.texto)}</span></span>` : ''}<span class="iv-m">${esc(curto(cam, 140))}</span>${fts.length ? `<span class="iv-fatos-l">${fts.slice(0, 3).map((f) => `<span>${esc(f)}</span>`).join('')}</span>` : ''}</span><span class="iv-lda">${prim}${cli ? '<span class="tag">cliente</span>' : x.no.alvo ? '<span class="tag ok">no radar</span>' : `<button type="button" class="ghost sm" data-alvo="${esc(x.id)}">Pôr no radar</button>`}</span></li>`;
     }).join('') : `<li class="note">${lf === 'novo' ? 'Nada novo neste dia.' : lf ? 'Nenhuma possibilidade com este filtro nesta reação.' : 'Nenhuma possibilidade a partir deste ponto ainda.'}</li>`;
   }
@@ -610,6 +661,9 @@ export function montar(root: HTMLElement): () => void {
     const lp = el.closest<HTMLElement>('[data-lig-para]'); if (lp) { rasc.para = lp.dataset.ligPara || ''; rasc.q = no(rasc.para)?.nome || ''; ficha(); return; }
     const pt = el.closest<HTMLElement>('[data-pt]'); if (pt) { ptAba = pt.dataset.pt === 'longe' ? 'longe' : 'fora'; ptLim = 6; pontes(); return; }
     if (el.closest('[data-ptmais]')) { ptLim += 6; pontes(); return; }
+    const lt = el.closest<HTMLElement>('[data-litipo]'); if (lt) { liTipo = (lt.dataset.litipo as typeof liTipo) || 'pessoa'; liLim = 12; pente(); return; }
+    if (el.closest('[data-limais]')) { liLim += 12; pente(); return; }
+    if (el.closest('[data-semli]')) { slOn = !slOn; try { localStorage.setItem(SL, slOn ? '1' : '0'); } catch { /* sem armazenamento */ } filtrar(); rotulos(); $('#ivLive').textContent = slOn ? 'Só os pontos sem LinkedIn no mapa' : 'Todos os pontos de volta ao mapa'; return; }
     if (el.closest('[data-fora]')) { foraOn = !foraOn; try { localStorage.setItem(FORA, foraOn ? '1' : '0'); } catch { /* sem armazenamento */ } if (!foraOn && sel && !ramos().has(sel)) sel = ''; aplicarVisao(); render(); $('#ivLive').textContent = foraOn ? `${M.fora} pontos fora de alcance no multiverso` : 'Fora de alcance escondidos'; return; }
     const vb = el.closest<HTMLElement>('[data-visao]'); if (vb) { visao = vb.dataset.visao === 'colunas' ? 'colunas' : 'multiverso'; try { localStorage.setItem(MODO, visao); } catch { /* sem armazenamento */ } aplicarVisao(); render(); return; }
     const zb = el.closest<HTMLElement>('[data-zoom]'); if (zb) { const f = Number(zb.dataset.zoom); if (f) zoom(f, mvW / 2, mvH / 2, true); else { vk = 1; vx = 0; vy = 0; mover(true); clearTimeout(tRot); tRot = window.setTimeout(rotulos, 380); } return; }
@@ -653,6 +707,7 @@ export function montar(root: HTMLElement): () => void {
     if (t.name === 'tipo') { rasc.tipo = t.value as TipoLigacao; rasc.msg = ''; ficha(); root.querySelector<HTMLElement>('#ivLigT')?.focus(); }
     if (t.name === 'quem') rasc.quem = t.value;
   });
+  root.addEventListener('submit', (ev) => { const fl = (ev.target as HTMLElement).closest<HTMLFormElement>('[data-form-li]'); if (fl) { ev.preventDefault(); const b = fl.querySelector<HTMLButtonElement>('[type=submit]'); if (b) { b.disabled = true; b.textContent = 'Gravando…'; } gravarLinkedin(fl.dataset.formLi || '', fl.querySelector<HTMLInputElement>('input')?.value || ''); } });
   root.addEventListener('submit', (ev) => { const f = (ev.target as HTMLElement).closest<HTMLFormElement>('[data-form-lig]'); if (!f) return; ev.preventDefault(); gravarLigacao(f); });
   let quadro = 0, quadroMv = 0;
   const redesenhar = () => { cancelAnimationFrame(quadro); quadro = requestAnimationFrame(desenhar); };
@@ -694,6 +749,7 @@ export function montar(root: HTMLElement): () => void {
     sub<AgenciaMapa & OrgInv>('mapa_agencias', (l) => { ags = l; });
     sub<EmpresaMapa & OrgInv>('mapa_empresas', (l) => { emp = l; });
     colAlvos = db.collection<Alvo>('alvos');
+    colPes = db.collection<PessoaInv>('mapa_pessoas'); colAg = db.collection<OrgInv>('mapa_agencias'); colEm = db.collection<OrgInv>('mapa_empresas');
     colLig = db.collection<LigacaoInv>('mapa_ligacoes');
     sub<LigacaoInv>('mapa_ligacoes', (l) => { ligs = l; });
     sub<Alvo>('alvos', (l) => { alvos = l; });

@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Empacota um backup do banco do Studio num único arquivo .json.gz.
 
-Entrada: a pasta que o ArtifactData "list" com out_dir grava (<pasta>/<coleção>/<doc_id>.json).
+Entrada: a pasta que o ArtifactData "list" com out_dir grava (<pasta>/<coleção>/<doc_id>.json) ou o arquivo
+studio-exportacao-AAAA-MM-DD.json que a tela Ajustes do Studio salva (tem de trazer todas as coleções).
 Saída: studio-backup-AAAA-MM-DD.json.gz com {"meta": {...}, "colecoes": {coleção: {doc_id: documento}}}
 e um resumo JSON no stdout: contagem, sha256, se o arquivo relido é igual à pasta ("confere") e "alertas" (coleção fora
 da lista colecoes.txt, ou que encolheu mais da metade ou sumiu em relação ao backup anterior da mesma pasta de saída).
 
-Uso: python3 empacotar.py PASTA_EXPORTADA SAIDA_DIR [AAAA-MM-DD]
+Uso: python3 empacotar.py PASTA_OU_ARQUIVO SAIDA_DIR [AAAA-MM-DD]
 Só biblioteca padrão. O arquivo tem dados da equipe (leads, contatos): nunca o grave no repositório."""
 import glob
 import gzip
@@ -40,9 +41,20 @@ def alertas(contagem, out, atual):
     return r
 
 
-def main():
-    src, out = sys.argv[1], sys.argv[2]
-    dia = sys.argv[3] if len(sys.argv) > 3 else date.today().isoformat()
+def da_tela(arquivo):
+    with open(arquivo, encoding="utf-8") as f:
+        p = json.load(f)
+    col = p["colecoes"]
+    faltam = [c for c in esperadas() if c not in col]
+    if faltam:
+        sys.exit("exportação incompleta, faltam: " + ", ".join(faltam))
+    diferentes = [c for c, n in p["meta"]["contagem"].items() if len(col.get(c, {})) != n]
+    if diferentes:
+        sys.exit("contagem não bate em: " + ", ".join(diferentes))
+    return {c: d for c, d in sorted(col.items())}
+
+
+def da_pasta(src):
     colecoes = {}
     for nome in sorted(os.listdir(src)):
         pasta = os.path.join(src, nome)
@@ -53,6 +65,13 @@ def main():
             if f.endswith(".json") and not f.startswith("."):  # ignora marcadores ocultos do exportador
                 docs[f[:-5]] = json.load(open(os.path.join(pasta, f), encoding="utf-8"))
         colecoes[nome] = docs
+    return colecoes
+
+
+def main():
+    src, out = sys.argv[1], sys.argv[2]
+    dia = sys.argv[3] if len(sys.argv) > 3 else date.today().isoformat()
+    colecoes = da_tela(src) if os.path.isfile(src) else da_pasta(src)
     contagem = {k: len(v) for k, v in colecoes.items()}
     pacote = {"meta": {"studio": "https://claude.ai/artifact/JNYUheiKr7h2Dg9QJM1hVp", "data": dia,
                        "formato": 1, "contagem": contagem, "total": sum(contagem.values())},

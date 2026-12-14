@@ -181,7 +181,7 @@ export function montarUniverso(d: {
   for (const [lista, tipo] of [[d.agencias, 'agencia'], [d.empresas, 'empresa']] as const) for (const o of lista) {
     if (!chave(o.nome) || /produceria/i.test(o.nome)) continue;
     const x = inv(o.nome), id = idOrg(o.nome); if (nos.has(id)) continue;
-    add({ id, tipo, nome: o.nome, sub: [tipo === 'agencia' ? 'Agência' : (o.setor || 'Anunciante'), o.grupo].filter(Boolean).join(' · '), nota: 0, fatos: [], extinta: x?.perfil === 'extinta' || o.perfil === 'extinta', fontes: [...(o.fontes || []), ...(x?.fontes || [])].filter(Boolean), alvo: ehAlvo(o.nome), ...(ehCliente(o.nome) ? { cliente: true } : {}) });
+    add({ id, tipo, nome: o.nome, sub: [tipo === 'agencia' ? 'Agência' : (o.setor || 'Anunciante'), o.grupo].filter(Boolean).join(' · '), nota: 0, fatos: [], extinta: x?.perfil === 'extinta' || o.perfil === 'extinta', fontes: [o.linkedin, x?.linkedin, ...(o.fontes || []), ...(x?.fontes || [])].filter(Boolean) as string[], alvo: ehAlvo(o.nome), ...(ehCliente(o.nome) ? { cliente: true } : {}) });
   }
   // contas e movimentações
   for (const o of d.agencias) for (const l of o.ligacoes) ligar(idOrg(l.agencia), idOrg(l.empresa), l.disciplina || (l.tipo && l.tipo !== 'atende' ? l.tipo : 'atende a conta'), l.data, l.fonte);
@@ -372,6 +372,38 @@ export function proximaAcao(U: Universo, n: NoU, contato: { email?: boolean; lin
     : acao === 'abordar' ? `Abordar ${por}${sinal ? ', citando o sinal recente' : ''}`
     : n.tipo === 'pessoa' ? 'Achar o LinkedIn ou o e-mail da empresa antes do primeiro toque' : 'Achar quem contrata produção e o canal de contato';
   return { acao, texto, pronto: caminho && sinal, caminho, sinal };
+}
+
+/* ───────────────────────── LinkedIn de cada ponto ─────────────────────────
+ * Todo ponto tem um caminho no LinkedIn: o perfil confirmado (gravado com o link, vira fonte) ou, enquanto não há,
+ * a busca pronta pelo nome (e pela empresa, para pessoa). A busca nunca é tratada como perfil: só o link colado e
+ * gravado conta como mapeado. Perfil de pessoa é /in/; de agência ou anunciante, /company/, /school/ ou /showcase/.
+ */
+const RE_LI = /^https?:\/\/([a-z]{2,3}\.)?(www\.)?linkedin\.com\/(in|company|school|showcase)\/([^/?#\s]+)/i;
+/** O LinkedIn confirmado do ponto (o primeiro link de perfil nas fontes), ou ''. */
+export function linkedinDoNo(n: NoU): string {
+  for (const u of n.fontes) { const m = RE_LI.exec(u || ''); if (m && (n.tipo === 'pessoa' ? m[3].toLowerCase() === 'in' : m[3].toLowerCase() !== 'in')) return u; }
+  return '';
+}
+/** A busca do LinkedIn para achar o ponto: pessoa pelo nome e empresa; organização pelo nome. */
+export function buscaLinkedin(n: NoU): string {
+  if (n.tipo === 'pessoa') return `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent([n.nome, n.org].filter(Boolean).join(' '))}`;
+  return `https://www.linkedin.com/search/results/companies/?keywords=${encodeURIComponent(n.nome)}`;
+}
+/** Confere e normaliza o link colado: devolve o link limpo (https://www.linkedin.com/in/slug) ou o erro. */
+export function validarLinkedin(url: string, tipo: NoU['tipo']): { url?: string; erro?: string } {
+  const m = RE_LI.exec((url || '').trim());
+  if (!m) return { erro: 'Cole o link do perfil no LinkedIn (linkedin.com/in/… ou linkedin.com/company/…).' };
+  const k = m[3].toLowerCase();
+  if (tipo === 'pessoa' && k !== 'in') return { erro: 'Para pessoa, o link é o do perfil: linkedin.com/in/…' };
+  if (tipo !== 'pessoa' && k === 'in') return { erro: 'Para agência ou anunciante, o link é o da página: linkedin.com/company/…' };
+  return { url: `https://www.linkedin.com/${k}/${decodeURIComponent(m[4]).replace(/\/+$/, '')}` };
+}
+/** Quantos pontos de cada tipo já têm LinkedIn confirmado (as extintas ficam de fora: não há quem abordar). */
+export function coberturaLinkedin(U: Universo): Record<'pessoa' | 'agencia' | 'empresa', { total: number; com: number }> {
+  const r = { pessoa: { total: 0, com: 0 }, agencia: { total: 0, com: 0 }, empresa: { total: 0, com: 0 } };
+  for (const n of U.nos.values()) { if (n.tipo === 'origem' || n.extinta) continue; r[n.tipo].total++; if (linkedinDoNo(n)) r[n.tipo].com++; }
+  return r;
 }
 
 /** Busca de pontos do universo pelo nome (para escolher o ponto de partida). */

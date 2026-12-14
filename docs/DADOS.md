@@ -36,6 +36,12 @@ Toda segunda às 07:30 a tarefa local "Studio · backup semanal do banco" export
 (`jobs/backup/restaurar.py`) e copia para a pasta "PRODUCERia Studio - backups" do Google Drive (12 semanas
 guardadas). O status fica em `cerebro/backup`; uma falha vira aviso em `notificacoes`.
 
+**Caminho que não depende da tarefa (14/12/2026):** Gestão › Ajustes › "Exportar todos os dados" lê as coleções de
+`jobs/backup/colecoes.txt` e salva `studio-exportacao-AAAA-MM-DD.json`. Se uma coleção não chegar inteira, nada é
+salvo. `python3 jobs/backup/empacotar.py studio-exportacao-AAAA-MM-DD.json SAIDA` confere o arquivo e gera o mesmo
+`studio-backup-*.json.gz`. A tarefa local parou em 07/12/2026 porque o app deixou de oferecer a ela o ArtifactData com
+`out_dir`.
+
 O backup tem dados da equipe (leads, contatos): **nunca vai para o repositório**, que é público. A pasta local
 `backups/` fica fora do git (`.git/info/exclude`). Para restaurar: `python3 jobs/backup/restaurar.py ARQUIVO SAIDA`
 gera os lotes de escrita, que alguém revisa e envia pelo ArtifactData `batch`. O mesmo arquivo serve para a

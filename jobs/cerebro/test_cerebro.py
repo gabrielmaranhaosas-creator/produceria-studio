@@ -139,6 +139,12 @@ class Prioridade(unittest.TestCase):
             self.assertTrue(nota(obj).get("prioridade"), obj)
         self.assertEqual(nota("Serviços de designer gráfico com regime de dedicação exclusiva de mão de obra")["score"], 0)
 
+    def test_filmagem_de_inspecao_nao_e_filme(self):
+        for obj in ("Regularização de poço artesiano, contemplando bombeamento, filmagem interna do poço tubular e outorga",
+                    "Serviço de videoinspeção e filmagem de tubulações da rede de esgoto"):
+            self.assertIsNone(CB.classificar(obj)[0], obj)
+        self.assertEqual(CB.classificar("Serviços de filmagem interna e externa dos eventos da prefeitura")[0]["nome"], "Produção audiovisual e filmes")
+
     def test_falsos(self):
         for obj in ("Retoque de pintura das paredes da escola",
                     "Digitalização, tratamento de imagens e conversão de texto via OCR de publicações",
