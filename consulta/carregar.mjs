@@ -1,53 +1,54 @@
 // Carrega a fotografia do banco do Studio no Postgres da consulta (Neon).
-// Uso: DATABASE_URL=... node consulta/carregar.mjs PASTA_EXPORTADA [vencedores.json mercado.json]
-// PASTA_EXPORTADA/<coleção>/<id>.json, como o ArtifactData "list" com out_dir grava ({id, data, version} ou o documento).
-// Cada coleção é trocada inteira numa transação: quem abre a consulta nunca vê metade de uma coleção.
-import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs';
-import { join, basename } from 'node:path';
+// Uso: DATABASE_URL=... node consulta/carregar.mjs ORIGEM [vencedores.json mercado.json]
+// ORIGEM: studio-exportacao-AAAA-MM-DD.json (Ajustes › "Exportar todos os dados") ou a pasta do ArtifactData (out_dir).
+// Tudo entra numa transação só: quem abre a consulta vê a fotografia antiga ou a nova, nunca uma mistura.
+// Fotografia que não é mais nova que a da consulta é pulada; com licitações de menos, é recusada.
+import { readFileSync, existsSync } from 'node:fs';
+import { basename } from 'node:path';
 import pg from 'pg';
+import { lerFotografia, decidir } from './fotografia.mjs';
 
-const [pasta, ...arquivos] = process.argv.slice(2);
-if (!pasta || !process.env.DATABASE_URL) { console.error('Uso: DATABASE_URL=... node consulta/carregar.mjs PASTA [arquivos.json]'); process.exit(1); }
-const COLECOES = new Set(['alvos', 'b2g', 'habilitacao', 'pca', 'pipeline', 'linhas', 'swot', 'tows', 'frentes', 'ofertas',
-  'casos', 'contas', 'central', 'agenda', 'biblioteca', 'fichas', 'cotacoes', 'config', 'notificacoes', 'noticias', 'movimentos',
-  'contratos_novos', 'cerebro', 'testes_plugins', 'alertas', 'mapa_pessoas', 'mapa_empresas', 'mapa_agencias', 'mapa_cenario']);
+const [origem, ...arquivos] = process.argv.slice(2);
+if (!origem || !process.env.DATABASE_URL) { console.error('Uso: DATABASE_URL=... node consulta/carregar.mjs ORIGEM [arquivos.json]'); process.exit(1); }
+const foto = lerFotografia(origem);
 
 const cli = new pg.Client({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: true } });
 await cli.connect();
-await cli.query(`create table if not exists docs (colecao text not null, id text not null, dados jsonb not null, primary key (colecao, id));
-  create table if not exists arquivos (nome text primary key, conteudo jsonb not null, atualizado timestamptz not null default now());
-  create table if not exists meta (chave text primary key, valor text not null);`);
+try {
+  await cli.query(`create table if not exists docs (colecao text not null, id text not null, dados jsonb not null, primary key (colecao, id));
+    create table if not exists arquivos (nome text primary key, conteudo jsonb not null, atualizado timestamptz not null default now());
+    create table if not exists meta (chave text primary key, valor text not null);`);
+  const atual = {
+    em: (await cli.query("select valor from meta where chave = 'atualizadoEm'")).rows[0]?.valor,
+    b2g: (await cli.query("select count(*)::int as n from docs where colecao = 'b2g'")).rows[0].n,
+  };
+  const d = decidir(foto, atual);
+  if (d.acao === 'recusar') throw new Error(`Fotografia recusada: ${d.motivo}`);
 
-const resumo = {};
-for (const col of readdirSync(pasta)) {
-  const dir = join(pasta, col);
-  if (!statSync(dir).isDirectory() || !COLECOES.has(col)) continue;
-  const docs = readdirSync(dir).filter((f) => f.endsWith('.json') && !f.startsWith('.')).map((f) => {
-    const d = JSON.parse(readFileSync(join(dir, f), 'utf8'));
-    // O ArtifactData grava o próprio documento; só desembrulha o formato {id, data: {...}, version}. Notícias e
-    // movimentos têm um campo "data" (a data do fato), que não pode ser confundido com o envelope.
-    const envelope = d && typeof d.data === 'object' && d.data !== null && !Array.isArray(d.data)
-      && Object.keys(d).every((k) => k === 'id' || k === 'data' || k === 'version');
-    return { id: (envelope ? d.id : null) ?? f.slice(0, -5), dados: envelope ? d.data : d };
-  });
+  const resumo = {};
   await cli.query('begin');
-  try {
-    await cli.query('delete from docs where colecao = $1', [col]);
-    for (let i = 0; i < docs.length; i += 200) {
-      const lote = docs.slice(i, i + 200);
-      const valores = lote.map((_, k) => `($1, $${k * 2 + 2}, $${k * 2 + 3}::jsonb)`).join(',');
-      await cli.query(`insert into docs (colecao, id, dados) values ${valores}`, [col, ...lote.flatMap((d) => [d.id, JSON.stringify(d.dados)])]);
+  if (d.acao === 'carregar') {
+    for (const [col, docs] of Object.entries(foto.colecoes)) {
+      await cli.query('delete from docs where colecao = $1', [col]);
+      for (let i = 0; i < docs.length; i += 200) {
+        const lote = docs.slice(i, i + 200);
+        const valores = lote.map((_, k) => `($1, $${k * 2 + 2}, $${k * 2 + 3}::jsonb)`).join(',');
+        await cli.query(`insert into docs (colecao, id, dados) values ${valores}`, [col, ...lote.flatMap((x) => [x.id, JSON.stringify(x.dados)])]);
+      }
+      resumo[col] = docs.length;
     }
-    await cli.query('commit');
-  } catch (e) { await cli.query('rollback'); throw e; }
-  resumo[col] = docs.length;
-}
-for (const a of arquivos) {
-  if (!existsSync(a)) { console.error('Arquivo não encontrado:', a); continue; }
-  await cli.query('insert into arquivos (nome, conteudo, atualizado) values ($1, $2::jsonb, now()) on conflict (nome) do update set conteudo = excluded.conteudo, atualizado = now()',
-    [basename(a), readFileSync(a, 'utf8')]);
-  resumo[basename(a)] = 'ok';
-}
-await cli.query("insert into meta (chave, valor) values ('atualizadoEm', $1) on conflict (chave) do update set valor = excluded.valor", [new Date().toISOString()]);
-await cli.end();
-console.log(JSON.stringify(resumo));
+    await cli.query("insert into meta (chave, valor) values ('atualizadoEm', $1) on conflict (chave) do update set valor = excluded.valor", [foto.em]);
+  }
+  for (const a of arquivos) {
+    if (!existsSync(a)) { console.error('Arquivo não encontrado:', a); continue; }
+    await cli.query('insert into arquivos (nome, conteudo, atualizado) values ($1, $2::jsonb, now()) on conflict (nome) do update set conteudo = excluded.conteudo, atualizado = now()',
+      [basename(a), readFileSync(a, 'utf8')]);
+    resumo[basename(a)] = 'ok';
+  }
+  await cli.query('commit');
+  console.log(JSON.stringify({ acao: d.acao, fotografia: foto.em, consulta: d.acao === 'carregar' ? foto.em : atual.em, contagem: resumo }));
+} catch (e) {
+  await cli.query('rollback').catch(() => {});
+  console.error(e.message);
+  process.exitCode = 1;
+} finally { await cli.end(); }

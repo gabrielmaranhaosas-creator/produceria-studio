@@ -42,6 +42,11 @@ salvo. `python3 jobs/backup/empacotar.py studio-exportacao-AAAA-MM-DD.json SAIDA
 `studio-backup-*.json.gz`. A tarefa local parou em 07/12/2026 porque o app deixou de oferecer a ela o ArtifactData com
 `out_dir`.
 
+**O mesmo arquivo atualiza a consulta:** `node --env-file=consulta/.env consulta/carregar.mjs studio-exportacao-AAAA-MM-DD.json`
+troca as coleções da consulta numa transação só. Arquivo que não é mais novo que os dados da consulta é pulado; arquivo
+incompleto, ou com menos da metade das licitações, é recusado. A tarefa local "Atualizar a cópia de consulta do Studio"
+procura todo dia o arquivo mais novo em Downloads. A faixa da consulta mostra a hora da exportação, não a da carga.
+
 O backup tem dados da equipe (leads, contatos): **nunca vai para o repositório**, que é público. A pasta local
 `backups/` fica fora do git (`.git/info/exclude`). Para restaurar: `python3 jobs/backup/restaurar.py ARQUIVO SAIDA`
 gera os lotes de escrita, que alguém revisa e envia pelo ArtifactData `batch`. O mesmo arquivo serve para a
