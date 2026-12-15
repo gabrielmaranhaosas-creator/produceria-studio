@@ -1,5 +1,6 @@
 // SWOT e frentes: matriz SWOT com evidência, sinais dos dados, revisão e cruzamento (TOWS) pela IA,
 // frentes priorizadas e ofertas de IA aplicada.
+import { cabecalhoMd } from '../lib/marca';
 import { esc, int, brl, dt } from '../lib/formato';
 import { hoje } from '../lib/datas';
 import { chave } from '../lib/nomes';
@@ -283,7 +284,7 @@ export function montar(root: HTMLElement): () => void {
     if (!p || $<HTMLButtonElement>('#ofIA').disabled) return;
     p.innerHTML = o.proposta ? `<div class="lc-box"><div class="acts es-of-ph"><span class="lab">Proposta-base · rascunho</span><button type="button" class="lnk" id="ofMD">Baixar .md</button></div><div class="lc-pre">${esc(o.proposta)}</div></div>` : '';
     const b = D.querySelector<HTMLButtonElement>('#ofMD');
-    if (b) b.onclick = () => baixar(`proposta-${chave(o.nome).replace(/\s+/g, '-')}.md`, o.proposta!);
+    if (b) b.onclick = () => baixar(`proposta-${chave(o.nome).replace(/\s+/g, '-')}.md`, [...cabecalhoMd(), o.proposta!].join('\n'));
   }
 
   async function baixar(nome: string, data: string) {
@@ -299,7 +300,7 @@ export function montar(root: HTMLElement): () => void {
   }
 
   function markdown(): string {
-    const cod = codigos(I), L = ['# Matriz SWOT · PRODUCERIA', `Gerada no PRODUCERia Studio em ${dt(hoje())}.`, ''];
+    const cod = codigos(I), L = cabecalhoMd('Matriz SWOT · PRODUCERIA', `Gerada no PRODUCERia Studio em ${dt(hoje())}.`);
     for (const x of QUADRANTES) {
       L.push(`## ${x.nome} (${x.eixo})`);
       for (const i of ordenar(I.filter((y) => y.q === x.q))) L.push(`- **${cod.get(i.id)}** ${i.texto} — _${i.certeza}_${i.evidencia ? '. ' + i.evidencia : ''}${i.fonte ? ` [fonte](${i.fonte})` : ''}`);

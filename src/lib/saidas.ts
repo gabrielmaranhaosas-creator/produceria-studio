@@ -4,6 +4,7 @@
 // em PTYPE desenhados num canvas e embutidos como imagem, porque a fonte da casa só existe em woff2).
 
 import logo from '../casca/logo.svg?raw';
+import { ASSINATURA, logoPng } from './marca';
 
 export interface Kpi { rotulo: string; valor: string; nota?: string }
 export interface Item { titulo: string; detalhe?: string; link?: string }
@@ -173,11 +174,11 @@ async function comprimir(b: Uint8Array, f: 'deflate' | 'deflate-raw'): Promise<U
 }
 const juntar = (p: Uint8Array[]) => { const r = new Uint8Array(p.reduce((s, x) => s + x.length, 0)); let o = 0; for (const x of p) { r.set(x, o); o += x.length; } return r; };
 
-export async function zip(arqs: [string, string][]): Promise<Uint8Array> {
+export async function zip(arqs: [string, string | Uint8Array][]): Promise<Uint8Array> {
   const enc = new TextEncoder(), partes: Uint8Array[] = [], central: Uint8Array[] = [];
   let off = 0;
   for (const [nome, texto] of arqs) {
-    const dados = enc.encode(texto), n = enc.encode(nome), c = crc32(dados), z = await comprimir(dados, 'deflate-raw'), corpo = z || dados;
+    const dados = typeof texto === 'string' ? enc.encode(texto) : texto, n = enc.encode(nome), c = crc32(dados), z = await comprimir(dados, 'deflate-raw'), corpo = z || dados;
     const h = new Uint8Array(30 + n.length), v = new DataView(h.buffer), e = new Uint8Array(46 + n.length), w = new DataView(e.buffer);
     [[0, 0x04034b50, 4], [4, 20, 2], [6, 0x800, 2], [8, z ? 8 : 0, 2], [12, 0x21, 2], [14, c, 4], [18, corpo.length, 4], [22, dados.length, 4], [26, n.length, 2]]
       .forEach(([o, x, t]) => (t === 4 ? v.setUint32(o, x, true) : v.setUint16(o, x, true)));
@@ -197,10 +198,10 @@ export async function zip(arqs: [string, string][]): Promise<Uint8Array> {
 const xe = (s: string) => s.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 export const coluna = (i: number) => { let s = ''; for (i++; i; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + ((i - 1) % 26)) + s; return s; };
 type Cel = string | number | { f: string; v?: string; s?: number } | null;
-interface Aba { nome: string; linhas: Cel[][]; estilos?: Record<number, number>; cab?: number; larg: number[] }
+interface Aba { nome: string; linhas: Cel[][]; estilos?: Record<number, number>; cab?: number; larg: number[]; alturas?: Record<number, number>; desenho?: boolean }
 
 function planilha(a: Aba): string {
-  const linhas = a.linhas.map((l, r) => `<row r="${r + 1}">${l.map((c, i) => {
+  const linhas = a.linhas.map((l, r) => `<row r="${r + 1}"${a.alturas?.[r] ? ` ht="${a.alturas[r]}" customHeight="1"` : ''}>${l.map((c, i) => {
     const ref = coluna(i) + (r + 1), s = a.estilos?.[r];
     if (c == null || c === '') return s === 2 || s === 9 ? `<c r="${ref}" s="${s}"/>` : '';
     if (typeof c === 'object') return `<c r="${ref}" s="${c.s ?? s ?? 0}"${c.v != null ? ' t="str"' : ''}><f>${xe(c.f)}</f>${c.v != null ? `<v>${xe(c.v)}</v>` : ''}</c>`;
@@ -215,7 +216,7 @@ function planilha(a: Aba): string {
     + `<cols>${a.larg.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${linhas}</sheetData>`
     + (k != null && fim > k + 1 ? `<autoFilter ref="A${k + 1}:${coluna(ult - 1)}${a.linhas[fim - 1]?.some((c) => typeof c === 'object' && c && 'f' in c && /SUBTOTAL/.test(c.f)) ? fim - 1 : fim}"/>` : '')
     + '<pageMargins left="0.5" right="0.5" top="0.7" bottom="0.7" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>'
-    + `<headerFooter><oddHeader>&amp;L&amp;"Arial,Bold"PRODUCERIA&amp;"Arial,Regular" Studio&amp;R${xe(a.nome.replace(/&/g, '&&'))}</oddHeader><oddFooter>&amp;LPRODUCERIA · Das ideias à produção.&amp;R&amp;P / &amp;N</oddFooter></headerFooter></worksheet>`;
+    + `<headerFooter><oddHeader>&amp;L&amp;"Arial,Bold"PRODUCERIA&amp;"Arial,Regular" Studio&amp;R${xe(a.nome.replace(/&/g, '&&'))}</oddHeader><oddFooter>&amp;LPRODUCERIA · Das ideias à produção.&amp;R&amp;P / &amp;N</oddFooter></headerFooter>${a.desenho ? '<drawing r:id="rId1"/>' : ''}</worksheet>`;
 }
 
 /** Uma aba por bloco (tabela, gráfico, lista), mais o resumo com origem, filtros e indicadores. */
@@ -223,7 +224,7 @@ export function abas(R: Relatorio): Aba[] {
   const meta = `PRODUCERIA Studio · ${R.titulo} · gerado em ${quando(R.em)}${R.filtros.length ? ' · filtros: ' + R.filtros.join(', ') : ''}`;
   const resumo: Aba = {
     nome: 'Resumo', cab: undefined, larg: [34, R.parecer ? 90 : 22, 60], estilos: { 0: 1, 1: 6 },
-    linhas: [['PRODUCERIA', '', 'Das ideias à produção.'], [], [R.titulo], [R.descricao || ''], [], ['Gerado em', quando(R.em)], ['Tela', (R.olho || '') + (R.endereco ? ` (${R.endereco})` : '')], ['Versão do Studio', R.versao || ''], ['Filtros ativos', R.filtros.join(' · ') || 'nenhum']],
+    linhas: [['PRODUCERIA', '', ASSINATURA], [], [R.titulo], [R.descricao || ''], [], ['Gerado em', quando(R.em)], ['Tela', (R.olho || '') + (R.endereco ? ` (${R.endereco})` : '')], ['Versão do Studio', R.versao || ''], ['Filtros ativos', R.filtros.join(' · ') || 'nenhum']],
   };
   resumo.estilos = { 0: 2, 2: 1, 3: 6 };
   if (R.parecer) {
@@ -272,19 +273,39 @@ const ESTILOS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSh
     .map(([n, f, p, b, q]) => `<xf numFmtId="${n}" fontId="${f}" fillId="${p}" borderId="${b}" xfId="0"${n ? ' applyNumberFormat="1"' : ''}${f ? ' applyFont="1"' : ''}${p ? ' applyFill="1"' : ''}${b ? ' applyBorder="1"' : ''}${q ? ' applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>' : '/>'}`).join('')
   + `</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 
+/** O logo na faixa preta do alto da capa: imagem ancorada na célula A1, com 22 pt de altura. */
+function desenhoLogo(w: number, h: number): string {
+  const EMU = 12700, alt = 22 * EMU, larg = Math.round((alt * w) / h);
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">`
+    + `<xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>${8 * EMU}</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>${13 * EMU}</xdr:rowOff></xdr:from><xdr:ext cx="${larg}" cy="${alt}"/>`
+    + `<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="PRODUCERIA" descr="PRODUCERIA"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>`
+    + `<xdr:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${larg}" cy="${alt}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>`;
+}
+
 export async function xlsx(R: Relatorio): Promise<Uint8Array> {
   const A = abas(R), ns = 'http://schemas.openxmlformats.org/', rel = ns + 'officeDocument/2006/relationships';
+  // a capa leva o logo (branco sobre a faixa preta); sem navegador para desenhar o PNG, fica o nome escrito
+  const png = await logoPng(96, '#fff');
+  if (png) { A[0].desenho = true; A[0].alturas = { 0: 48 }; A[0].linhas[0][0] = ''; }
+  const extras: [string, string | Uint8Array][] = png ? [
+    ['xl/worksheets/_rels/sheet1.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${ns}package/2006/relationships"><Relationship Id="rId1" Type="${rel}/drawing" Target="../drawings/drawing1.xml"/></Relationships>`],
+    ['xl/drawings/drawing1.xml', desenhoLogo(png.w, png.h)],
+    ['xl/drawings/_rels/drawing1.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${ns}package/2006/relationships"><Relationship Id="rId1" Type="${rel}/image" Target="../media/logo-produceria.png"/></Relationships>`],
+    ['xl/media/logo-produceria.png', png.dados],
+  ] : [];
   const tipo = (p: string, t: string) => `<Override PartName="/${p}" ContentType="application/vnd.openxmlformats-${t}"/>`;
   return zip([
     ['[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="${ns}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>`
       + tipo('xl/workbook.xml', 'officedocument.spreadsheetml.sheet.main+xml') + tipo('xl/styles.xml', 'officedocument.spreadsheetml.styles+xml') + tipo('docProps/core.xml', 'package.core-properties+xml')
-      + A.map((_, i) => tipo(`xl/worksheets/sheet${i + 1}.xml`, 'officedocument.spreadsheetml.worksheet+xml')).join('') + '</Types>'],
+      + A.map((_, i) => tipo(`xl/worksheets/sheet${i + 1}.xml`, 'officedocument.spreadsheetml.worksheet+xml')).join('')
+      + (png ? '<Default Extension="png" ContentType="image/png"/>' + tipo('xl/drawings/drawing1.xml', 'officedocument.drawing+xml') : '') + '</Types>'],
     ['_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${ns}package/2006/relationships"><Relationship Id="rId1" Type="${rel}/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="${ns}package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`],
     ['docProps/core.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="${ns}package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${xe(R.titulo)}</dc:title><dc:creator>PRODUCERIA Studio</dc:creator><dc:description>${xe(R.filtros.length ? 'Filtros: ' + R.filtros.join(', ') : 'Sem filtros')}</dc:description><dcterms:created xsi:type="dcterms:W3CDTF">${R.em.toISOString().slice(0, 19)}Z</dcterms:created></cp:coreProperties>`],
     ['xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="${ns}spreadsheetml/2006/main" xmlns:r="${rel}"><sheets>${A.map((a, i) => `<sheet name="${xe(a.nome)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`],
     ['xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${ns}package/2006/relationships">${A.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${rel}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${A.length + 1}" Type="${rel}/styles" Target="styles.xml"/></Relationships>`],
     ['xl/styles.xml', ESTILOS],
     ...A.map((a, i) => [`xl/worksheets/sheet${i + 1}.xml`, planilha(a)] as [string, string]),
+    ...extras,
   ]);
 }
 
@@ -484,7 +505,7 @@ export async function pdf(R: Relatorio): Promise<Uint8Array> {
   paginas.forEach((p, i) => {
     ops = p.ops;
     linha(M, 40, PW - M);
-    T(M + marca(M, 28, 5, MUT) + 7, 28, ansi('Das ideias à produção.'), 7, { c: MUT });
+    T(M + marca(M, 28, 5, MUT) + 7, 28, ansi(ASSINATURA), 7, { c: MUT });
     const n = `${i + 1} / ${paginas.length}`; T(PW - M - largura(n, 7), 28, n, 7, { c: MUT });
   });
 

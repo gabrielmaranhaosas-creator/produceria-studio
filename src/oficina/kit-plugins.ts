@@ -3,6 +3,7 @@
  * e roteiro de teste. Os arquivos vêm de `plugins/` (testados em tests/plugins.test.ts) e do Bridge (src/oficina/bridge).
  * O .ccx é o próprio plugin compactado (manifest.json na raiz), o formato que o Creative Cloud instala com duplo clique.
  */
+import { cabecalhoMd } from '../lib/marca';
 import { zipar, type EntradaZip } from './zip';
 import { banco } from '../lib/db';
 import bManifest from './bridge/manifest.json?raw';
@@ -249,7 +250,7 @@ export const ROTEIRO: Record<string, Passo[]> = {
 };
 
 export function tutorialMarkdown(): string {
-  const l: string[] = [`# Plugins Produceria v${VERSAO_KIT}: instalar, usar e testar`, '', 'O mesmo conteúdo da aba Instalar e da aba Roteiro de teste do Studio (Oficina > Plugins).', ''];
+  const l: string[] = cabecalhoMd(`Plugins Produceria v${VERSAO_KIT}: instalar, usar e testar`, 'O mesmo conteúdo da aba Instalar e da aba Roteiro de teste do Studio (Oficina > Plugins).');
   l.push('## Os plugins', '');
   for (const p of PLUGINS) l.push(`- **${p.nome}** (v${p.versao}, Photoshop ${p.minPs}+), painel "${p.painel}": ${p.faz}${p.experimental ? ` _${p.experimental}_` : ''}`);
   l.push('- **After Effects · Variações de template**: uma composição por linha de um CSV, com os textos trocados.', '');
