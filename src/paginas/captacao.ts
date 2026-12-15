@@ -1,4 +1,5 @@
 // Captação: alvos por etapa, achar novos (sinais e texto colado), atração, abordagem e proposta comercial.
+import { cabecalhoMd } from '../lib/marca';
 import { esc, int, brl, dt } from '../lib/formato';
 import { hoje, addDias } from '../lib/datas';
 import { chave, mesmaEmpresa } from '../lib/nomes';
@@ -519,7 +520,7 @@ Escreva só três seções em markdown, sem valores (os valores entram numa tabe
     const brlC = (c: number) => brl(c / 100);
     const t = calcular(pr.itens), e = calcular(pr.itens.filter((i) => !i.opcional)), opc = pr.itens.some((i) => i.opcional);
     const linha = (x: { total: number }, r: string) => `**${r}: ${brlC(x.total)}**${pr.parcelas > 1 ? ` · em ${pr.parcelas}x de ${brlC(Math.ceil(x.total / pr.parcelas))}` : ''}`;
-    const md = [`# Proposta · ${a.nome}`, `PRODUCERIA · ${new Date().toLocaleDateString('pt-BR')} · ${SITE}`, '', pr.texto || '', '', '## Escopo e investimento',
+    const md = [...cabecalhoMd(`Proposta · ${a.nome}`, `PRODUCERIA · ${new Date().toLocaleDateString('pt-BR')} · ${SITE}`), pr.texto || '', '', '## Escopo e investimento',
       '| Serviço | Qtd. | Valor de referência | Desconto | Total |', '| --- | --- | --- | --- | --- |',
       ...pr.itens.map((i) => `| ${i.descricao}${i.opcional ? ' *(opcional)*' : ''} | ${String(i.qtd).replace('.', ',')} | ${brlC(i.unit)} | ${i.desconto ? i.desconto + '%' : '—'} | ${brlC(calcular([i]).total)} |`),
       '', opc ? linha(e, 'Escopo essencial') : '', linha(t, opc ? 'Escopo completo' : 'Total'), '', '## Condições',

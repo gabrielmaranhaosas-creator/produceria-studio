@@ -3,6 +3,7 @@
  * busca, dossiê, radar, ramificações). As fontes da casa vão embutidas quando a página do Studio as tem.
  */
 import type { MapaArquivo } from './investigacao';
+import { logoSvg, ASSINATURA } from './marca';
 import visorGz from './mapa-visor.js?minigz';
 import estiloGz from './mapa-visor.css?minigz';
 
@@ -41,7 +42,7 @@ ${estilo}</style>
 <body>
 <div class="app">
  <header class="topo">
-  <div class="marca"><p class="sobre">Multiverso, o mapa de prospecção a partir de</p><h1>${esc(d.sementeNome)}</h1></div>
+  <div class="marca"><p class="logo">${logoSvg({ classe: 'logo-svg' })}<span>${ASSINATURA}</span></p><p class="sobre">Multiverso, o mapa de prospecção a partir de</p><h1>${esc(d.sementeNome)}</h1></div>
   <ul class="numeros" id="num" aria-label="O mapa em números. Cada número mostra no mapa o que conta"></ul>
   <button type="button" class="btn forte" id="comoLer" data-tour="1" aria-keyshortcuts="?">Como ler o mapa</button>
  </header>

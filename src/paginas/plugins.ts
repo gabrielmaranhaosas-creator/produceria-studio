@@ -1,5 +1,6 @@
 // Plugins da casa: os painéis do Photoshop e o script do After Effects para baixar, o tutorial de instalação,
 // o roteiro de teste (resultados salvos na coleção `testes_plugins`) e as integrações com Magnific e Firefly.
+import { cabecalhoMd } from '../lib/marca';
 import manifesto from '../oficina/bridge/manifest.json?raw';
 import indice from '../oficina/bridge/index.html?raw';
 import principal from '../oficina/bridge/main.js?raw';
@@ -28,7 +29,7 @@ export const idTeste = (p: Plugin) => `${p.id}-v${p.versao}`;
 
 /** Relatório da rodada de teste em Markdown, para mandar de volta e corrigir. */
 export function relatorio(testes: Record<string, Teste>, amb: Ambiente | null, hoje = new Date().toISOString().slice(0, 10)): string {
-  const l = [`# Rodada de teste dos plugins · ${hoje}`, '', `Photoshop: ${amb?.ps || '(não informado)'} · macOS: ${amb?.mac || '(não informado)'}`, ''];
+  const l = cabecalhoMd(`Rodada de teste dos plugins · ${hoje}`, `Photoshop: ${amb?.ps || '(não informado)'} · macOS: ${amb?.mac || '(não informado)'}`);
   for (const p of PLUGINS) {
     const t = testes[idTeste(p)], rs = ROTEIRO[p.id] || [];
     const ok = rs.filter((_, i) => t?.passos?.[i] === 'ok').length, falhou = rs.filter((_, i) => t?.passos?.[i] === 'falhou').length;
