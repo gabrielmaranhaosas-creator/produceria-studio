@@ -45,6 +45,7 @@ import * as pLixeira from './paginas/lixeira';
 import * as pSemana from './paginas/semana';
 import casca from './estilos/casca.css?inline';
 import { iniciarCasca } from './casca/casca';
+import { vigiarNomeLogo } from './lib/nome-logo';
 
 import type { Montar } from './paginas/dom';
 
@@ -101,5 +102,9 @@ window.__studio = {
 // Studio sem o legado: a página traz <div id="root" data-casca="propria"> e a casca própria monta tudo.
 const raizCasca = document.getElementById('root');
 if (raizCasca?.dataset.casca === 'propria') iniciarCasca(raizCasca, paginas, estilos);
+
+// Nos títulos (fonte PTYPE, só maiúsculas), o nome PRODUCERIA vira a logo, com o i minúsculo, em todo o Studio.
+if (document.body) vigiarNomeLogo(document.body);
+else document.addEventListener('DOMContentLoaded', () => vigiarNomeLogo(document.body), { once: true });
 
 declare const __VERSAO__: string;
