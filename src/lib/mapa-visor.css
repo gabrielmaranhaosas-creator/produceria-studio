@@ -20,8 +20,8 @@ kbd{font:500 11px/1 var(--ft);border:1px solid var(--lin2);border-radius:4px;pad
 .logo{display:flex;align-items:baseline;gap:12px;margin:0 0 18px;color:var(--ink);font-size:12px}
 .logo-svg{display:block;height:17px;width:auto;flex:none}
 .logo span{color:var(--mut)}
-.nm-logo{display:inline-block;vertical-align:baseline;line-height:0}
-.nm-logo svg{display:block;height:.74em;width:auto;fill:currentColor}
+.nm-logo{display:inline-block;vertical-align:baseline;line-height:0;white-space:nowrap;margin:0 .06em 0 .1em}
+.nm-logo svg{display:block;height:.8em;width:auto;fill:currentColor}
 h1{margin:0;font:400 clamp(40px,5.4vw,80px)/.86 var(--fd);letter-spacing:.005em;text-transform:uppercase;overflow-wrap:anywhere}
 .numeros{display:flex;flex-wrap:wrap;gap:6px 26px;margin:0;padding:0;list-style:none;flex:1 1 420px}
 .numeros button{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:2px 0 6px;border:0;border-bottom:2px solid transparent;background:none;text-align:left}
