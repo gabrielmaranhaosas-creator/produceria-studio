@@ -211,7 +211,7 @@ export function montar(root: HTMLElement): () => void {
  <div class="bd-corpo">
   ${no.nota ? `<p class="note">${esc(no.nota)}</p>` : ''}
   ${e ? blocoRadar(e) : ''}
-  ${inv ? `<p><span class="lab">Investimento em mídia</span> ${int(inv.valor)} em ${inv.ano} <span class="note">(${esc(inv.escala || 'como publicado')})</span> ${link(inv.fonte, veiculo(inv.fonte))}</p>` : ''}
+  ${inv ? `<p><span class="lab">Investimento em mídia</span> ${typeof inv.valor === 'number' ? int(inv.valor) : esc(String(inv.valor))} em ${inv.ano} <span class="note">(${esc(inv.escala || 'como publicado')})</span> ${link(inv.fonte, veiculo(inv.fonte))}</p>` : ''}
   ${redes(no) ? `<p>${redes(no)}</p>` : ''}
   <h3 class="bd-h">${tipo === 'e' ? 'Agências e o que cada uma faz' : 'Clientes e o que atende'}</h3>
   ${lig.length ? `<ul class="bd-lig">${lig.map((l) => `<li><button type="button" class="chip sm" data-org="${esc(outro(l))}">${esc(nomeLegivel(outro(l)))}</button> <span class="note">${esc(l.disciplina || l.tipo || '')}${l.data ? ' · ' + esc(/^\d{4}-\d{2}-\d{2}/.test(l.data) ? dt(l.data) : l.data) : ''}</span> ${link(l.fonte, veiculo(l.fonte))}</li>`).join('')}</ul>` : '<p class="note">Nenhuma ligação registrada ainda.</p>'}

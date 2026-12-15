@@ -58,7 +58,7 @@ export function montarFicha(nome: string, d: DadosFicha): Ficha {
     if (e.setor) f.quem.push({ texto: `Setor: ${e.setor}` });
     if (e.grupo) f.quem.push({ texto: `Grupo: ${e.grupo}` });
     if (e.ranking) f.quem.push({ texto: `${e.ranking}º no ranking de anunciantes`, fonte: e.investimento?.fonte });
-    else if (e.investimento?.valor) f.quem.push({ texto: `Investimento publicado: ${brk(e.investimento.valor)} (${e.investimento.ano})`, fonte: e.investimento.fonte });
+    else if (e.investimento?.valor) f.quem.push({ texto: `Investimento publicado: ${typeof e.investimento.valor === 'number' ? brk(e.investimento.valor) : String(e.investimento.valor)} (${e.investimento.ano})`, fonte: e.investimento.fonte });
     if (e.radar?.porque) f.quem.push({ texto: `Por que interessa à casa: ${e.radar.porque}` });
     for (const s of e.radar?.sinais || []) if (recente(s.data)) f.agora.push({ texto: s.texto, fonte: s.fonte, data: s.data });
   } else if (a) {

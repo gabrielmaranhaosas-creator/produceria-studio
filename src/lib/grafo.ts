@@ -67,7 +67,7 @@ export function notaEncaixe(r?: Pick<Radar, 'criterios'> | null): number {
 }
 export interface EmpresaMapa {
   id?: string; nome: string; setor?: string; grupo?: string; site?: string; instagram?: string; linkedin?: string;
-  investimento?: { valor: number; ano: number; fonte: string; escala?: string } | null;
+  investimento?: { valor: number | string; ano: number; fonte: string; escala?: string } | null;
   agencias?: { agencia: string; disciplina?: string; desde?: string; fonte: string }[];
   fontes?: string[]; nota?: string; radar?: Radar | null;
 }
