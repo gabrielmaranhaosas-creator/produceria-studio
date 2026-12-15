@@ -62,6 +62,7 @@ describe('Multiverso da investigação', () => {
     expect(() => new Function(visor)).not.toThrow();
     expect(html).toContain('Como ler o mapa');
     expect(html).toMatch(/class="logo-svg" role="img" aria-label="PRODUCERIA"/);
+    expect(html).toMatch(/<template id="logoTpl"><svg/);
     expect(html).toMatch(/role="tablist"/);
     expect(html).toMatch(/\.tour\{/);
   });

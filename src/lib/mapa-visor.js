@@ -12,6 +12,9 @@
   var $ = function (s) { return document.querySelector(s); };
   var $$ = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  // nos títulos (fonte da casa, em caixa alta), o nome PRODUCERIA vira o logo do Studio, com o i minúsculo
+  var LOGO = (function () { var t = document.getElementById('logoTpl'); return t ? t.innerHTML : ''; })();
+  var comLogo = function (s) { var h = esc(s); return LOGO ? h.replace(/\bPRODUCERIA\b/gi, '<span class="nm-logo" role="img" aria-label="PRODUCERIA">' + LOGO + '</span>') : h; };
   var norm = function (s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); };
   var curto = function (s, n) { s = String(s || ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
   var fmt = function (v) { return Number(v).toLocaleString('pt-BR'); };
@@ -281,7 +284,7 @@
     if (!alvo) { elCartao.hidden = true; return; }
     var n = por[alvo.getAttribute('data-id')]; if (!n) { elCartao.hidden = true; return; }
     var q = pos[n.id], B = svg.getBoundingClientRect(), x = q.x * V.k + V.x, y = q.y * V.k + V.y;
-    elCartao.innerHTML = '<b>' + esc(n.n) + '</b>' + ident(n, false) +
+    elCartao.innerHTML = '<b>' + comLogo(n.n) + '</b>' + ident(n, false) +
       (n.id !== raiz ? '<span class="cf"><span class="mini"><i style="width:' + Math.min(100, forcaDe(n)) + '%"></i></span>força ' + forcaDe(n) + ' de 100, ' + esc(GER(n.g).toLowerCase()) + '</span>' : '<span class="cf">O ponto de partida do mapa</span>') +
       (n.fa && n.fa[0] ? '<span class="cx">' + esc(curto(n.fa[0], 90)) + '</span>' : '') + '<span class="cc">Clique para abrir o dossiê</span>';
     elCartao.hidden = false;
@@ -368,7 +371,7 @@
         : p1 ? 'Comece por <button type="button" class="lnk" data-ir="' + esc(p1.id) + '">' + esc(p1.n) + '</button> e siga ' + (c.length - 2) + (c.length - 2 === 1 ? ' passo' : ' passos') + ' até ' + esc(n.n) + '.' + (p1.r ? '<small>Ligação de ' + esc(p1.n) + ' com a ' + esc(D.sementeNome) + ': ' + esc(p1.r) + '</small>' : '') : '';
     } else if (n.g < 0) comeco = 'Ainda sem ligação com a ' + esc(D.sementeNome) + ' no Big Data. O próximo passo é descobrir quem do time conhece alguém aqui, ou por onde essas pessoas passaram.';
     el.innerHTML =
-      '<header class="dh"><p class="onde">' + esc(TIPO[n.t]) + (n.id !== raiz ? ', ' + esc(GER(n.g).toLowerCase()) : '') + '</p><h2>' + esc(n.n) + '</h2>' +
+      '<header class="dh"><p class="onde">' + esc(TIPO[n.t]) + (n.id !== raiz ? ', ' + esc(GER(n.g).toLowerCase()) : '') + '</p><h2>' + comLogo(n.n) + '</h2>' +
       '<p class="tags">' + (n.alvo ? '<span class="tag">No radar</span>' : '') + (n.novo ? '<span class="tag">Novo</span>' : '') + (n.x ? '<span class="tag">Extinta</span>' : '') + (n.nv ? '<span class="tag">' + esc(NIVEL[n.nv] || n.nv) + '</span>' : '') + '</p>' + ident(n, false) + '</header>' +
       (n.id !== raiz && !n.x ? '<div class="forca"><div class="fx"><b>' + forca + '</b><span>de 100 de força</span></div><span class="fb"><i style="width:' + Math.min(100, forca) + '%"></i></span><p>Quanto maior, melhor como oportunidade: soma quem contrata produção, conta nova ou troca de agência, encaixe com o que a PRODUCERIA faz e ponte com o time.</p></div>' : '') +
       (comeco ? '<section class="bloco comeco"><h3>Por onde começar</h3><p>' + comeco + '</p></section>' : '') +
@@ -448,7 +451,7 @@
     if (sel) { sel = ''; dossie(); radar(); }
     passo = i; var P = PASSOS[i];
     $('#tourN').textContent = (i + 1) + ' de ' + PASSOS.length;
-    $('#tourT').textContent = P.t;
+    $('#tourT').innerHTML = comLogo(P.t);
     if (P.html) $('#tourH').innerHTML = P.h; else $('#tourH').textContent = P.h;
     $('#tourBarra').style.width = ((i + 1) / PASSOS.length * 100) + '%';
     $('#tourVolta').disabled = i === 0;

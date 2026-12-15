@@ -8,6 +8,9 @@ import visorGz from './mapa-visor.js?minigz';
 import estiloGz from './mapa-visor.css?minigz';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+/** Nos títulos (PTYPE em caixa alta), o nome PRODUCERIA vira o logo do Studio, com o i minúsculo. */
+const LOGO_NOME = logoSvg({ rotulo: false });
+const comLogo = (s: string) => esc(s).replace(/\bPRODUCERIA\b/gi, `<span class="nm-logo" role="img" aria-label="PRODUCERIA">${LOGO_NOME}</span>`);
 /** JSON que pode morar dentro de <script>: nada de "</script>" nem "<!--" no meio. */
 const jsonSeguro = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 
@@ -40,9 +43,10 @@ export async function htmlDoMapa(d: MapaArquivo, fontes = ''): Promise<string> {
 ${estilo}</style>
 </head>
 <body>
+<template id="logoTpl">${LOGO_NOME}</template>
 <div class="app">
  <header class="topo">
-  <div class="marca"><p class="logo">${logoSvg({ classe: 'logo-svg' })}<span>${ASSINATURA}</span></p><p class="sobre">Multiverso, o mapa de prospecção a partir de</p><h1>${esc(d.sementeNome)}</h1></div>
+  <div class="marca"><p class="logo">${logoSvg({ classe: 'logo-svg' })}<span>${ASSINATURA}</span></p><p class="sobre">Multiverso, o mapa de prospecção a partir de</p><h1>${comLogo(d.sementeNome)}</h1></div>
   <ul class="numeros" id="num" aria-label="O mapa em números. Cada número mostra no mapa o que conta"></ul>
   <button type="button" class="btn forte" id="comoLer" data-tour="1" aria-keyshortcuts="?">Como ler o mapa</button>
  </header>
