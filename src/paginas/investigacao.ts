@@ -473,7 +473,7 @@ export function montar(root: HTMLElement): () => void {
     const t = btn.textContent; btn.disabled = true; btn.textContent = 'Montando o arquivo…';
     try {
       const agora = new Date(), dados = dadosDoArquivo(U, R, M, { geradoEm: agora.toISOString(), novos });
-      const html = htmlDoMapa(dados, fontesDaPagina());
+      const html = await htmlDoMapa(dados, fontesDaPagina());
       const nome = `mapa-investigacao-${slug(no(M.semente)?.nome || 'produceria')}-${agora.toISOString().slice(0, 10)}.html`;
       const msg = await baixarArquivo(nome, html);
       $('#ivLive').textContent = msg || 'Download cancelado.';

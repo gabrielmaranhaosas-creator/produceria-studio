@@ -42,7 +42,7 @@ describe('Multiverso da investigação', () => {
     expect(M2.camadas.flatMap((c) => c.ids)).not.toContain(ORIGEM);
     expect(M2.alcance + M2.fora + 1).toBe(M2.total);
   });
-  it('monta um arquivo HTML único, sem rede, com os dados protegidos dentro do script', () => {
+  it('monta um arquivo HTML único, sem rede, com os dados protegidos dentro do script', async () => {
     const d = dadosDoArquivo(U, R, M, { geradoEm: '2026-11-18T12:00:00Z', novos: new Set(['p:pe-x']) });
     expect(d.nos).toHaveLength(M.alcance + 1 + M.fora); // os fora de alcance vão junto, numa volta própria
     expect(d.nos.filter((n) => n.g === -1).map((n) => n.id).sort()).toEqual([...M.foraIds].sort());
@@ -50,13 +50,19 @@ describe('Multiverso da investigação', () => {
     expect(d.extras.some(([a, b]) => [a, b].includes('o:solta') && [a, b].includes('o:cliente solto'))).toBe(true); // a ligação entre dois fora de alcance acende
     expect(d.nos.find((n) => n.id === 'p:pe-x')).toMatchObject({ g: 3, novo: 1, p: 'o:cliente 3' });
     expect(d.nos.filter((n) => n.f != null).length).toBe(R.geracoes.flat().length);
-    const html = htmlDoMapa(d, '@font-face{font-family:PTYPE;src:url(data:font/woff2;base64,AA)}');
+    const html = await htmlDoMapa(d, '@font-face{font-family:PTYPE;src:url(data:font/woff2;base64,AA)}');
     expect(html.startsWith('<!doctype html>')).toBe(true);
     expect(html).toContain('Multiverso · PRODUCERIA');
     expect(html.match(/<\/script>/g)).toHaveLength(2); // o nome com </script> não fecha o bloco de dados
     expect(html).not.toMatch(/src="http|href="http[^"]*\.css/); // nada carregado de fora
     const dados = JSON.parse(html.split('<script type="application/json" id="dados">')[1].split('</script>')[0]);
     expect(dados.nos.find((n: { id: string }) => n.id === 'p:pe-x').n).toBe('Xis </script> Lima');
+    // o visor e o estilo chegam descomprimidos e inteiros: o script compila, e a visita guiada e as abas estão lá
+    const visor = html.split('<script>')[1].split('</script>')[0];
+    expect(() => new Function(visor)).not.toThrow();
+    expect(html).toContain('Como ler o mapa');
+    expect(html).toMatch(/role="tablist"/);
+    expect(html).toMatch(/\.tour\{/);
   });
   it('leva só as fontes da casa que a página tem', () => {
     document.head.innerHTML = '<style>@font-face{font-family:PTYPE;src:url(a)} @font-face{font-family:Outra;src:url(b)} @font-face{font-family:ABC Whyte;src:url(fontes/c.woff2);font-style:italic} body{}</style>';
