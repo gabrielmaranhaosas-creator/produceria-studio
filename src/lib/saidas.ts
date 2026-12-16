@@ -101,7 +101,7 @@ export function extrair(raiz: HTMLElement): Omit<Relatorio, 'em' | 'versao' | 'e
   };
   // texto com espaço entre os elementos ("19/11/2026" + "vence" não grudam), sem o que é só para leitor de tela
   const txt = (el: Element | null | undefined): string => {
-    const fora = '.sr,.k-seta,.perigo,[aria-hidden="true"]', p: string[] = [];
+    const fora = '.sr,.k-seta,.perigo,.sem-rel,[aria-hidden="true"]', p: string[] = [];
     if (!el || el.closest(fora)) return '';
     const ler = (n: Node) => { if (n.nodeType === 3) p.push(n.nodeValue || ''); else if (n.nodeType === 1 && !(n as Element).matches(fora)) n.childNodes.forEach(ler); };
     ler(el);
@@ -113,11 +113,11 @@ export function extrair(raiz: HTMLElement): Omit<Relatorio, 'em' | 'versao' | 'e
     titulo: txt(cab?.querySelector('h1')) || limpo(document.title.split('·')[0]) || 'PRODUCERIA Studio',
     olho: txt(cab?.querySelector('.eyebrow')), descricao: txt(cab?.querySelector('.lead')), filtros: [], kpis: [], blocos: [],
   };
-  R.filtros = [...new Set([...raiz.querySelectorAll('[aria-pressed="true"]:not([data-cat])')].filter((e) => !oculto(e)).map((e) => e.matches('.k') ? 'Detalhe: ' + txt(e.querySelector('.kl')) : txt(e).replace(/\s*\d[\d.]*$/, ''))
+  R.filtros = [...new Set([...raiz.querySelectorAll('[aria-pressed="true"]:not([data-cat])')].filter((e) => !oculto(e)).map((e) => e.matches('.k') ? 'Detalhe: ' + txt(e.querySelector('.kl')) : txt(e).replace(/(?:\s*(?:\bde\b|·)?\s*\d[\d.,]*%?)+\s*$/, ''))
     .filter((t) => t && !/^(tod[oa]s?|tudo)\b/i.test(t)))];
   const feitos: Element[] = [];
   const dentro = (el: Element) => feitos.some((f) => f !== el && f.contains(el));
-  for (const el of raiz.querySelectorAll('h2, .k, .kpi, table, figure.pn-c, ul.vc-l, ol.cn-leads, .lc-col')) {
+  for (const el of raiz.querySelectorAll('h2, .k, .kpi, table, figure.pn-c, ul.vc-l, ol.cn-leads, .lc-col, ol.rel-lista')) {
     if (oculto(el) || dentro(el) || el.closest('.page-head')) continue;
     if (el.matches('h2')) { const t = txt(el); if (t) R.blocos.push({ t: 'secao', titulo: t }); continue; }
     feitos.push(el);
@@ -136,9 +136,9 @@ export function extrair(raiz: HTMLElement): Omit<Relatorio, 'em' | 'versao' | 'e
       if (itens.length) R.blocos.push({ t: 'barras', titulo, itens });
     } else {
       const col = el.matches('.lc-col'), itens = (col ? [...el.querySelectorAll('.lc-card')] : [...el.children].filter((c) => c.tagName === 'LI')).filter((li) => !oculto(li)).map((li) => {
-        // sem negrito, o título é o link que abre o item; senão, o começo do texto, sem partir palavra nem endereço
+        // [data-tit] marca o título quando o primeiro negrito é um número; sem negrito, o título é o link que abre o item; senão, o começo do texto, sem partir palavra nem endereço
         const tudo = txt(li), l = txt(li.querySelector('a')), a = li.querySelector<HTMLAnchorElement>('a[href^="https://"]');
-        const titulo = txt(li.querySelector('b, strong')) || (l && tudo.startsWith(l) ? l : tudo.length > 120 ? tudo.slice(0, 121).replace(/\s+\S*$/, '') : tudo);
+        const titulo = txt(li.querySelector('[data-tit]')) || txt(li.querySelector('b, strong')) || (l && tudo.startsWith(l) ? l : tudo.length > 120 ? tudo.slice(0, 121).replace(/\s+\S*$/, '') : tudo);
         return { titulo, detalhe: limpo(tudo.replace(titulo, '')), link: a?.href };
       }).filter((i) => i.titulo);
       if (itens.length) R.blocos.push({ t: 'lista', titulo: col ? txt(el.querySelector('.lab, .lc-colh')) : rotuloDe(el), itens });
