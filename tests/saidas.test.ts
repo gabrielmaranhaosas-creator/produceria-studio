@@ -74,6 +74,21 @@ describe('saídas do Studio', () => {
     ]);
   });
 
+  it('listas da Reação em cadeia entram no relatório: título marcado, sem os botões, filtro sem a contagem', () => {
+    document.body.innerHTML = `<main><h1>Reação em cadeia</h1>
+      <button aria-pressed="true">Pessoas <b class="num">274</b> <span class="note">de 1.234</span></button><button aria-pressed="true">Ilhas fora de alcance · 12</button>
+      <h2>Radar de prospecção</h2><ol class="iv-radar rel-lista"><li><span><b class="num">42</b></span><span><button class="lnk"><b data-tit>Agência Y</b></button> <span class="iv-m">PRODUCERIA → Agência Y</span></span><span class="sem-rel"><button>Pôr no radar</button></span></li></ol>
+      <h2>Pontes</h2><ol class="rel-lista"><li><b class="num">9</b> <b data-tit>Marca Z</b> <span class="note">ilha de 3</span><div class="sem-rel"><button>Registrar ligação</button></div></li></ol></main>`;
+    const E = extrair(document.querySelector('main')!);
+    expect(E.filtros).toEqual(['Pessoas', 'Ilhas fora de alcance']);
+    expect(E.blocos).toEqual([
+      { t: 'secao', titulo: 'Radar de prospecção' },
+      { t: 'lista', titulo: undefined, itens: [{ titulo: 'Agência Y', detalhe: '42 PRODUCERIA → Agência Y', link: undefined }] },
+      { t: 'secao', titulo: 'Pontes' },
+      { t: 'lista', titulo: undefined, itens: [{ titulo: 'Marca Z', detalhe: '9 ilha de 3', link: undefined }] },
+    ]);
+  });
+
   it('no quadro de indicador, rótulo, valor e nota quebram linha e saem inteiros', async () => {
     const k = { rotulo: 'Um rótulo de indicador comprido demais para uma linha', valor: 'R$ 1.234.567.890,00 por ano', nota: 'base para desdobramento e reaproveitamento em todas as praças' };
     const b = await pdf({ ...R, kpis: [k, k, k, k] }), t = new TextDecoder('latin1').decode(b);
